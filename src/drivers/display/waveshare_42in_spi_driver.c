@@ -5,6 +5,7 @@
 #include "waveshare_42in_spi_driver.h"
 
 #include <esp_attr.h>
+#include <esp_log.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -32,6 +33,7 @@ static const ws42_driver_init_table_entry_t _ws42_driver_init_seq[] =
 
 /** Private variables */
 
+static const char* TAG = "ws42";
 static ws42_driver_config_t driver_config;
 static spi_device_handle_t screen_spi_handler;
 
@@ -159,32 +161,6 @@ static void _ws42_driver_init_spi_device(void) {
 
   screen_spi_handler = spi;  // FIX: Only set if successful
 }
-
-/** Public function declarations */
-
-/** Partial refresh configuration structure */
-typedef struct {
-  uint16_t x_start;
-  uint16_t y_start;
-  uint16_t x_end;
-  uint16_t y_end;
-} ws42_partial_refresh_config_t;
-
-/**
- * @brief Performs a partial window update on the display
- *
- * This function only updates the specified rectangular region of the display,
- * which is significantly faster than updating the entire screen.
- *
- * @param config Partial refresh configuration
- * @return ESP_OK on success, ESP_FAIL on error
- */
-esp_err_t ws42_driver_partial_refresh(const ws42_partial_refresh_config_t config);
-
-/**
- * @brief Clears the entire display by filling with white color
- */
-void ws42_driver_ops_clear_screen(void);
 
 uint8_t ws42_driver_init(const ws42_driver_config_t config) {
   driver_config = config;
