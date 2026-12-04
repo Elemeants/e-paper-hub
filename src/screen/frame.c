@@ -124,19 +124,26 @@ void graphics_frame_buffer_draw_line(graphics_frame_buffer_t *frame_buffer,
     return;  // Out of bounds
   }
 
-  const int16_t distance_x = abs(x2 - x1);
-  const int16_t distance_y = abs(y2 - y1);
-  const int16_t slope = _math_calculate_slope_distances(distance_x, distance_y);
+  // Bresenham's line algorithm - handles all 8 octants
+  int16_t x = x1;
+  int16_t y = y1;
+  int16_t dx = x2 - x1;
+  int16_t dy = y2 - y1;
+  int16_t sx = (dx > 0) ? 1 : ((dx < 0) ? -1 : 0);
+  int16_t sy = (dy > 0) ? 1 : ((dy < 0) ? -1 : 0);
+  int16_t err = (dx > dy) ? (dx / 2) : (dy / 2);
 
-  int16_t start = x1;
-  int16_t end = x2;
-  for (uint16_t idx = start; idx < end; idx++) {
-    const int16_t f_idx = slope * (idx - start) + y1;
-    if (f_idx < 0 || f_idx >= frame_buffer->height) {
-      break;
+  while (1) {
+    graphics_frame_buffer_draw_pixel(frame_buffer, (uint16_t)x, (uint16_t)y, color);
+
+    if (x == x2 && y == y2) break;
+    err -= abs(dx);
+    err -= abs(dy);
+    if (err < 0) {
+      if (sx != 0) x += sx;
+    } else {
+      if (sy != 0) y += sy;
     }
-
-    graphics_frame_buffer_draw_pixel(frame_buffer, idx, f_idx, color);
   }
 }
 

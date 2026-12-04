@@ -66,21 +66,39 @@ static spi_device_interface_config_t ws42_driver_get_spi_device_config(void) {
 
 static void _ws42_driver_init_gpio(void) {
   gpio_config_t pin;
-  pin.intr_type = GPIO_INTR_DISABLE, pin.mode = GPIO_MODE_OUTPUT,
-  pin.pull_up_en = ENABLE, pin.pin_bit_mask = _BIT(driver_config.gpio_rst_pin),
+
+  // RST pin - OUTPUT with pull-up
+  pin.intr_type = GPIO_INTR_DISABLE;
+  pin.mode = GPIO_MODE_OUTPUT;
+  pin.pull_up_en = ENABLE;
+  pin.pull_down_en = DISABLE;
+  pin.pin_bit_mask = _BIT(driver_config.gpio_rst_pin);
   gpio_config(&pin);
 
-  pin.intr_type = GPIO_INTR_DISABLE, pin.mode = GPIO_MODE_OUTPUT,
-  pin.pin_bit_mask = _BIT(driver_config.gpio_dc_pin), gpio_config(&pin);
+  // DC pin - OUTPUT
+  pin.intr_type = GPIO_INTR_DISABLE;
+  pin.mode = GPIO_MODE_OUTPUT;
+  pin.pull_up_en = DISABLE;
+  pin.pull_down_en = DISABLE;
+  pin.pin_bit_mask = _BIT(driver_config.gpio_dc_pin);
+  gpio_config(&pin);
 
+  // BUSY pin - INPUT with pull-up to detect LOW signal
   pin.intr_type = GPIO_INTR_DISABLE;
   pin.mode = GPIO_MODE_INPUT;
+  pin.pull_up_en = ENABLE;  // FIX: Add pull-up for proper BUSY detection
   pin.pull_down_en = DISABLE;
-  pin.pull_up_en = DISABLE;
-  pin.pin_bit_mask = _BIT(driver_config.gpio_busy_pin), gpio_config(&pin);
+  pin.pin_bit_mask = _BIT(driver_config.gpio_busy_pin);
+  gpio_config(&pin);
 
   gpio_set_level(driver_config.gpio_rst_pin, 1);
   gpio_set_level(driver_config.gpio_dc_pin, 0);
+}
+
+static void _ws42_driver_send_reset(void) {
+  // Send software reset command (0x12)
+  ws42_driver_send_command(0x12);
+  sleep_ms(20);
 }
 
 static void _ws42_driver_exec_init_table(void) {
@@ -115,7 +133,9 @@ static void _ws42_driver_spi_send_byte(const uint8_t data, const uint8_t data_co
   }
 
   error = spi_device_polling_transmit(screen_spi_handler, &t);
-  assert(error == ESP_OK);
+  if (error != ESP_OK) {
+    ESP_LOGE(TAG, "SPI transmit error: %d", error);
+  }
 }
 
 static void _ws42_driver_init_spi_device(void) {
@@ -126,13 +146,45 @@ static void _ws42_driver_init_spi_device(void) {
   esp_err_t ret;
 
   ret = spi_bus_initialize(driver_config.spi_bus, &buscfg, SPI_DMA_CH_AUTO);
-  ESP_ERROR_CHECK(ret);
+  if (ret != ESP_OK) {
+    ESP_LOGE(TAG, "SPI bus init error: %d", ret);
+    return;
+  }
+
   ret = spi_bus_add_device(driver_config.spi_bus, &devcfg, &spi);
-  ESP_ERROR_CHECK(ret);
-  screen_spi_handler = spi;
+  if (ret != ESP_OK) {
+    ESP_LOGE(TAG, "SPI device add error: %d", ret);
+    return;
+  }
+
+  screen_spi_handler = spi;  // FIX: Only set if successful
 }
 
 /** Public function declarations */
+
+/** Partial refresh configuration structure */
+typedef struct {
+  uint16_t x_start;
+  uint16_t y_start;
+  uint16_t x_end;
+  uint16_t y_end;
+} ws42_partial_refresh_config_t;
+
+/**
+ * @brief Performs a partial window update on the display
+ *
+ * This function only updates the specified rectangular region of the display,
+ * which is significantly faster than updating the entire screen.
+ *
+ * @param config Partial refresh configuration
+ * @return ESP_OK on success, ESP_FAIL on error
+ */
+esp_err_t ws42_driver_partial_refresh(const ws42_partial_refresh_config_t config);
+
+/**
+ * @brief Clears the entire display by filling with white color
+ */
+void ws42_driver_ops_clear_screen(void);
 
 uint8_t ws42_driver_init(const ws42_driver_config_t config) {
   driver_config = config;
@@ -157,9 +209,20 @@ void ws42_driver_hard_reset(void) {
 }
 
 void ws42_driver_wait_busy_ack() {
+  uint32_t timeout = 1000;  // 1 second timeout
+  uint32_t elapsed = 0;
+  uint32_t tick = 20;  // Check every 20ms
+
   do {
     ws42_driver_send_command(WS42_Driver_CMD_GET_BUSY);
-    sleep_ms(20);
+    sleep_ms(tick);
+    elapsed += tick;
+
+    // FIX: Add timeout to prevent infinite loop
+    if (elapsed >= timeout) {
+      ESP_LOGE(TAG, "Display busy timeout exceeded!");
+      break;
+    }
   } while (!(gpio_get_level(driver_config.gpio_busy_pin)));
   sleep_ms(20);
 }
@@ -181,5 +244,98 @@ void ws42_driver_send_data_buffer(uint8_t* data, uint16_t data_length) {
   t.tx_buffer = data;
   t.user = (void*)1;
   error = spi_device_polling_transmit(screen_spi_handler, &t);
-  assert(error == ESP_OK);
+  if (error != ESP_OK) {
+    ESP_LOGE(TAG, "SPI buffer transmit error: %d", error);
+  }
+}
+
+/**
+ * @brief Performs a partial window update
+ *
+ * This function only updates the specified rectangular region of the display,
+ * which is significantly faster than updating the entire screen.
+ */
+esp_err_t ws42_driver_partial_refresh(const ws42_partial_refresh_config_t config) {
+  ws42_driver_cmd_e cmds[] = {
+    WS42_Driver_CMD_PARTIAL_WINDOW,
+    WS42_Driver_CMD_PARTIAL_IN,
+    WS42_Driver_CMD_PARTIAL_OUT,
+    WS42_Driver_CMD_DISPLAY_REFRESH,
+  };
+
+  // Set partial window boundaries (using x1, y1, width, height format)
+  uint8_t width = (config.x_end > config.x_start) ? (config.x_end - config.x_start + 1) : 1;
+  uint8_t height = (config.y_end > config.y_start) ? (config.y_end - config.y_start + 1) : 1;
+
+  // Send PARTIAL_WINDOW command with x1, y1, width, height
+  ws42_driver_send_command(WS42_Driver_CMD_PARTIAL_WINDOW);
+  ws42_driver_send_data(config.x_start & 0xFF);
+  ws42_driver_send_data((config.x_start >> 8) & 0xFF);
+  ws42_driver_send_data(config.y_start & 0xFF);
+  ws42_driver_send_data((config.y_start >> 8) & 0xFF);
+  ws42_driver_send_data(width & 0xFF);
+  ws42_driver_send_data((width >> 8) & 0xFF);
+  ws42_driver_send_data(height & 0xFF);
+  ws42_driver_send_data((height >> 8) & 0xFF);
+
+  ws42_driver_wait_busy_ack();
+
+  // Send PARTIAL_IN command with x1, y1, width, height
+  ws42_driver_send_command(WS42_Driver_CMD_PARTIAL_IN);
+  ws42_driver_send_data(config.x_start & 0xFF);
+  ws42_driver_send_data((config.x_start >> 8) & 0xFF);
+  ws42_driver_send_data(config.y_start & 0xFF);
+  ws42_driver_send_data((config.y_start >> 8) & 0xFF);
+  ws42_driver_send_data(width & 0xFF);
+  ws42_driver_send_data((width >> 8) & 0xFF);
+  ws42_driver_send_data(height & 0xFF);
+  ws42_driver_send_data((height >> 8) & 0xFF);
+
+  ws42_driver_wait_busy_ack();
+
+  // Send PARTIAL_OUT command with x2, y2, width, height
+  ws42_driver_send_command(WS42_Driver_CMD_PARTIAL_OUT);
+  ws42_driver_send_data((config.x_start + width - 1) & 0xFF);
+  ws42_driver_send_data(((config.x_start + width - 1) >> 8) & 0xFF);
+  ws42_driver_send_data((config.y_start + height - 1) & 0xFF);
+  ws42_driver_send_data(((config.y_start + height - 1) >> 8) & 0xFF);
+  ws42_driver_send_data(width & 0xFF);
+  ws42_driver_send_data((width >> 8) & 0xFF);
+  ws42_driver_send_data(height & 0xFF);
+  ws42_driver_send_data((height >> 8) & 0xFF);
+
+  ws42_driver_wait_busy_ack();
+
+  // Send DISPLAY_REFRESH to apply the partial update
+  ws42_driver_send_command(WS42_Driver_CMD_DISPLAY_REFRESH);
+  ws42_driver_wait_busy_ack();
+
+  return ESP_OK;
+}
+
+/**
+ * @brief Clears the entire display by filling with white color
+ */
+void ws42_driver_ops_clear_screen(void) {
+  ws42_driver_send_command(WS42_Driver_CMD_POWER_OFF);
+  ws42_driver_wait_busy_ack();
+
+  // Send DATA_BW_START command
+  ws42_driver_send_command(WS42_Driver_CMD_DATA_BW_START);
+  ws42_driver_wait_busy_ack();
+
+  // Fill entire screen with white (0xFF)
+  uint8_t white_data[75000];  // 250 x 300 = 75,000 bytes
+  memset(white_data, 0xFF, sizeof(white_data));
+
+  ws42_driver_send_data_buffer(white_data, sizeof(white_data) / sizeof(uint8_t));
+  ws42_driver_wait_busy_ack();
+
+  // Send DATA_STOP
+  ws42_driver_send_command(WS42_Driver_CMD_DATA_STOP);
+  ws42_driver_wait_busy_ack();
+
+  // Send POWER_ON
+  ws42_driver_send_command(WS42_Driver_CMD_POWER_ON);
+  ws42_driver_wait_busy_ack();
 }

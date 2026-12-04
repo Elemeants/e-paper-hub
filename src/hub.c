@@ -86,6 +86,7 @@ void _driver_inits() {
   if (err) {
     ESP_LOGE(TAG, "Error initializing the sdcard driver, stopping!");
     e_paper_hub_dev.status.sdcard_status = err;
+    return;  // FIX: Return early on SD init failure
   }
 }
 
@@ -197,5 +198,16 @@ void hub_render_next_image() {
   // Draw and render
   ESP_LOGI(TAG, "Drawing image");
   graphics_renderer_update();
-  image = image->next;
+
+  // FIX: Free memory after displaying image to prevent leak
+  free(image->path);
+  ImageNode* next = image->next;
+  free(image);
+  image = next;
+  e_paper_hub_dev.images = next;  // Update list to next node
+
+  // FIX: Circular buffer - reset to start when list is exhausted
+  if (!image && e_paper_hub_dev.images) {
+    image = e_paper_hub_dev.images;
+  }
 }

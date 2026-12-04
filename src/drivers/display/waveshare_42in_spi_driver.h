@@ -145,6 +145,27 @@ typedef struct {
 } ws42_driver_config_t;
 
 /**
+ * @brief Partial refresh configuration structure
+ */
+typedef struct {
+  uint16_t x_start;  // Starting X coordinate
+  uint16_t y_start;  // Starting Y coordinate
+  uint16_t x_end;    // Ending X coordinate (inclusive)
+  uint16_t y_end;    // Ending Y coordinate (inclusive)
+} ws42_partial_refresh_config_t;
+
+/**
+ * @brief Performs a partial window update on the display
+ *
+ * This function only updates the specified rectangular region of the display,
+ * which is significantly faster than updating the entire screen.
+ *
+ * @param config Partial refresh configuration
+ * @return esp_err_t ESP_OK on success, ESP_FAIL on error
+ */
+esp_err_t ws42_driver_partial_refresh(const ws42_partial_refresh_config_t config);
+
+/**
  * @brief Initializes the WS42 display driver with the specified configuration.
  *
  * This function sets up the SPI bus (See `WS42_Driver_getSPIBusConfig`, and `WS42_Driver_getSPIDeviceConfig`)

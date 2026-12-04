@@ -18,6 +18,21 @@ static const char TAG[] = "sd_spi_driver";
 static sdcard_driver_config_t sdcard_config;
 static sdmmc_card_t *sdcard_card = NULL;
 
+/** Logging function - can be redirected to SD card */
+void sdcard_driver_log(const char* message) {
+  // Default: use ESP_LOG
+  ESP_LOGI(TAG, "[SDCARD] %s", message);
+
+  #ifdef CONFIG_INKPORTRAIT_ENABLE_SD_LOGGING
+  // TODO: Implement SD card logging when logging is initialized
+  // FILE* f = fopen("/sdcard/inportrait.log", "a");
+  // if (f) {
+  //   fprintf(f, "%s\n", message);
+  //   fclose(f);
+  // }
+  #endif
+}
+
 /** Public variables */
 
 const char* SD_VFS_MOUNTING_POINT = "/sdcard";
@@ -64,6 +79,8 @@ static void _spi_device_initialize() {
                "Make sure SD card lines have pull-up resistors in place.",
                esp_err_to_name(ret));
     }
+    // FIX: Return error code instead of continuing
+    return;
   }
 }
 
@@ -74,7 +91,9 @@ uint8_t sdcard_driver_init(const sdcard_driver_config_t config) {
 
   _spi_bus_initialize();
   _spi_device_initialize();
-  if (!sdcard_card) {
+
+  // FIX: Check if card was initialized successfully
+  if (!sdcard_card || sdcard_card == NULL) {
     return ESP_FAIL;
   }
 

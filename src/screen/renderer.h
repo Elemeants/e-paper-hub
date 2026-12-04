@@ -35,3 +35,19 @@ void graphics_renderer_detach(void);
  * This function renders the current frame buffer to the display.
  */
 void graphics_renderer_update(void);
+
+/**
+ * @brief Updates a partial region of the display
+ *
+ * This function only updates the specified rectangular region, which is
+ * significantly faster than updating the entire screen.
+ *
+ * @param x_start Starting X coordinate
+ * @param y_start Starting Y coordinate
+ * @param width Region width
+ * @param height Region height
+ * @param full_update If true, clears entire screen first (for initial display)
+ */
+void graphics_renderer_update_partial(uint16_t x_start, uint16_t y_start,
+                                      uint16_t width, uint16_t height,
+                                      bool full_update);
