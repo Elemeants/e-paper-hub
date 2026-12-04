@@ -16,9 +16,9 @@
  *
  * This macro uses FreeRTOS's vTaskDelay to pause the task for the specified number of milliseconds.
  *
- * @param __us__ Number of milliseconds to wait
+ * @param ms Number of milliseconds to wait
  */
-#define sleep_ms(__us__) (vTaskDelay(__us__ / portTICK_PERIOD_MS))
+#define sleep_ms(ms) vTaskDelay(pdMS_TO_TICKS(ms))
 
 /**
  * @brief Convert kilohertz to hertz
@@ -28,7 +28,7 @@
  * @param __khz__ Frequency in kilohertz
  * @return Frequency in hertz
  */
-#define _KHZ(__khz__) (__khz__ * 1000)
+#define _KHZ(__khz__) ((__khz__) * 1000)
 
 /**
  * @brief Convert megahertz to hertz
@@ -38,4 +38,4 @@
  * @param __mhz__ Frequency in megahertz
  * @return Frequency in hertz
  */
-#define _MHZ(__mhz__) (__mhz__ * _KHZ(1000))
+#define _MHZ(__mhz__) ((__mhz__) * _KHZ(1000))
