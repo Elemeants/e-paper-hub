@@ -1,30 +1,27 @@
 /**
  * @file frame.h
  * @author jdanypa@gmail.com (Elemeants)
- * @brief Library for managing a graphics frame buffer.
+ * @brief Packed 1bpp band drawing primitives (no ESP-IDF dependencies).
  *
- * This library provides functions to create, destroy, clear, and draw on a graphics frame buffer.
- * It supports drawing pixels, lines, rectangles, and filling shapes with colors.
+ * A `graphics_frame_buffer_t` is a horizontal band of the screen: `height` rows starting at absolute
+ * row `y_origin`, each row `(width + 7) / 8` bytes, MSB first. Drawing uses absolute screen coordinates and
+ * is clipped to the band, so the same draw callback can be replayed for every band.
  *
- * A `graphics_frame_buffer_t` is the key structure that holds the frame buffer data,
- * including its width, height, and a pointer to the pixel data buffer.
- *
- * The `graphics_frame_buffer_t#buffer` represents the pixel data in the structure of `ROW_1`,
- * `ROW_2`, ..., `ROW_N`, where each row contains `width` pixels.
+ * `bw` follows the panel convention (bit 1 = white, 0 = black). `red` bit polarity is set by `EPD_RED_NONE`
+ * (0xFF: bit 1 = no red, bit 0 = red). Either pointer may be NULL, in which case that plane is not drawn.
  */
 #pragma once
 
-#include <utils/defs.h>
+#include <stdint.h>
 
-/**
- * @brief Structure representing a graphics frame buffer.
- *
- * This structure holds the pixel data for a single frame, including its width and height.
- */
+#include "epd/epd_stream.h"
+
 typedef struct {
-  uint8_t *buffer;
+  uint8_t *bw;
+  uint8_t *red;
   uint16_t width;
   uint16_t height;
+  uint16_t y_origin;
 } graphics_frame_buffer_t;
 
 /**
@@ -39,27 +36,12 @@ typedef enum {
 } graphics_color_e;
 
 /**
- * @brief Creates a new graphics frame buffer with the specified width and height.
- *
- * This function allocates memory for a new frame buffer and initializes its dimensions.
- *
- * @param width The width of the frame buffer in pixels.
- * @param height The height of the frame buffer in pixels.
- * @return A `graphics_frame_buffer_t` structure representing the created frame buffer.
- */
-// graphics_frame_buffer_t graphics_frame_buffer_create(uint16_t width, uint16_t height);
-
-/**
- * @brief Destroys a graphics frame buffer, freeing its allocated memory.
- *
- * This function releases the memory used by the frame buffer's pixel data.
- *
- * @param frame_buffer A pointer to the `graphics_frame_buffer_t` structure to be destroyed.
+ * @brief Resets the structure. Does NOT free the plane buffers (they are not owned by the frame).
  */
 void graphics_frame_buffer_destroy(graphics_frame_buffer_t *frame_buffer);
 
 /**
- * @brief Clears the frame buffer, filling it with the specified color.
+ * @brief Clears the band, filling it with the specified color.
  *
  * @param frame_buffer A pointer to the `graphics_frame_buffer_t` structure to be cleared.
  * @param color The color to fill the frame buffer with.
@@ -111,15 +93,6 @@ void graphics_frame_buffer_draw_rectangle(graphics_frame_buffer_t *frame_buffer,
  * @param color The color to fill the rectangle with.
  */
 void graphics_frame_buffer_fill_rectangle(graphics_frame_buffer_t *frame_buffer, uint16_t x, uint16_t y, uint16_t width, uint16_t height, graphics_color_e color);
-
-/**
- * @brief Dumps the contents of the frame buffer to the console.
- *
- * This function prints the pixel data of the frame buffer to the console for debugging purposes.
- *
- * @param frame_buffer A pointer to the `graphics_frame_buffer_t` structure to dump.
- */
-void dump_graphics_frame_buffer(const graphics_frame_buffer_t *frame_buffer);
 
 void graphics_frame_buffer_draw_text(graphics_frame_buffer_t *frame_buffer, uint16_t x, uint16_t y, const char *text, graphics_color_e color);
 
