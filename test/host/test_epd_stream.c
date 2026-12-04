@@ -1,0 +1,112 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "epd/epd_stream.h"
+
+static int failures;
+#define CHECK(c)                                              \
+  do {                                                        \
+    if (!(c)) {                                               \
+      printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);     \
+      failures++;                                             \
+    }                                                         \
+  } while (0)
+
+typedef struct {
+  uint8_t data[EPD_PLANE_BYTES + 100];
+  size_t len;
+  size_t max_chunk;
+  int calls;
+  int fail_after; /* fail on this call index, -1 never */
+} sink_t;
+
+static int sink_fn(void* c, const uint8_t* b, size_t n) {
+  sink_t* s = c;
+  if (s->fail_after >= 0 && s->calls == s->fail_after) return -1;
+  s->calls++;
+  if (n > s->max_chunk) s->max_chunk = n;
+  if (s->len + n > sizeof(s->data)) return -1;
+  memcpy(s->data + s->len, b, n);
+  s->len += n;
+  return 0;
+}
+
+typedef struct {
+  const uint8_t* data;
+  size_t len, pos;
+} src_t;
+
+static size_t read_fn(void* c, uint8_t* dst, size_t n) {
+  src_t* s = c;
+  size_t k = s->len - s->pos;
+  if (k > n) k = n;
+  memcpy(dst, s->data + s->pos, k);
+  s->pos += k;
+  return k;
+}
+
+static uint8_t file[EPD_PLANE_BYTES];
+
+static void run(size_t file_len, unsigned off, size_t chunk_sz) {
+  static sink_t sk;
+  uint8_t* chunk = malloc(chunk_sz > 50 ? chunk_sz : 50);
+  src_t src = {file, file_len, 0};
+  memset(&sk, 0, sizeof(sk));
+  sk.fail_after = -1;
+  int r = epd_stream_bw_plane(chunk, chunk_sz, off, read_fn, &src, sink_fn, &sk);
+  CHECK(r == 0);
+  CHECK(sk.len == EPD_PLANE_BYTES);
+  size_t eff = chunk_sz - chunk_sz % 50;
+  if (eff < 50) eff = 50;
+  CHECK(sk.max_chunk <= eff);
+  size_t pad = (size_t)(off > EPD_H ? EPD_H : off) * 50;
+  for (size_t i = 0; i < pad; i++) CHECK(sk.data[i] == 0xFF);
+  size_t avail = EPD_PLANE_BYTES - pad;
+  size_t from_file = file_len < avail ? file_len : avail;
+  CHECK(memcmp(sk.data + pad, file, from_file) == 0);
+  for (size_t i = pad + from_file; i < EPD_PLANE_BYTES; i++)
+    CHECK(sk.data[i] == 0xFF);
+  CHECK(src.pos <= file_len);
+  free(chunk);
+}
+
+int main(void) {
+  for (size_t i = 0; i < sizeof(file); i++) file[i] = (uint8_t)(i * 7 + 3);
+  /* make sure file bytes are not accidentally 0xFF padding */
+  const unsigned offs[] = {0, 21, 300};
+  const size_t chunks[] = {50, 999, 1000, 15000, 10, 0 + 49};
+  const size_t lens[] = {EPD_PLANE_BYTES, 14000, 100, 0, 1};
+  for (size_t o = 0; o < sizeof(offs) / sizeof(offs[0]); o++)
+    for (size_t c = 0; c < sizeof(chunks) / sizeof(chunks[0]); c++)
+      for (size_t l = 0; l < sizeof(lens) / sizeof(lens[0]); l++)
+        run(lens[l], offs[o], chunks[c]);
+
+  /* fill */
+  {
+    static sink_t sk;
+    uint8_t chunk[EPD_CHUNK_BYTES];
+    memset(&sk, 0, sizeof(sk));
+    sk.fail_after = -1;
+    CHECK(epd_stream_fill(chunk, sizeof(chunk), EPD_PLANE_BYTES, EPD_RED_NONE,
+                          sink_fn, &sk) == 0);
+    CHECK(sk.len == EPD_PLANE_BYTES);
+    for (size_t i = 0; i < sk.len; i++) CHECK(sk.data[i] == EPD_RED_NONE);
+    CHECK(sk.max_chunk == EPD_CHUNK_BYTES);
+
+    memset(&sk, 0, sizeof(sk));
+    sk.fail_after = 2;
+    CHECK(epd_stream_fill(chunk, sizeof(chunk), EPD_PLANE_BYTES, 0x5A, sink_fn,
+                          &sk) != 0);
+    memset(&sk, 0, sizeof(sk));
+    sk.fail_after = -1;
+    CHECK(epd_stream_fill(chunk, sizeof(chunk), 1234, 0x5A, sink_fn, &sk) == 0);
+    CHECK(sk.len == 1234 && sk.data[1233] == 0x5A);
+  }
+  if (failures) {
+    printf("%d failure(s)\n", failures);
+    return 1;
+  }
+  printf("test_epd_stream: OK\n");
+  return 0;
+}
