@@ -2,13 +2,16 @@
 
 #include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 
+#include "epd/epd_stream.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "hub.h"
-#include "screen/renderer.h"
-#include "test_image.h"
 #include "utils/timing.h"
+
+#define HUB_IMAGE_Y_OFFSET 21
 
 /** Private variables */
 
@@ -22,13 +25,6 @@ static const char* LOGO =
     "  |_|   \\__,_| .__/ \\___|_|  |_|  |_|\\__,_|_.__/ \n"
     "              | |                                \n"
     "              |_|                                \n";
-static uint8_t __frame_buffer[SCREEN_WIDTH * SCREEN_HEIGHT];
-static uint8_t __file_bitmap_buffer[CALC_INTERNAL_HEIGH * CALC_INTERNAL_WIDTH];
-static graphics_frame_buffer_t frame_buffer = {
-    .width = SCREEN_WIDTH,
-    .height = SCREEN_HEIGHT,
-    .buffer = __frame_buffer,
-};
 
 /** Public variables */
 
@@ -36,16 +32,19 @@ e_paper_hub_system_stats_t e_paper_hub_dev;
 
 /** Private functions */
 
-void _append_image_path(const char* path) {
+static void _append_image_path(const char* path) {
   static ImageNode* last_node = NULL;
 
-  const uint32_t path_length = strlen(path);
-  ESP_LOGI(TAG, "   path_length: %d", path_length);
+  const size_t path_length = strlen(path);
 
-  ImageNode* new_node = (ImageNode*)malloc(sizeof(ImageNode));
-  memset(new_node, 0x00, sizeof(ImageNode));
-  char* new_path_buffer = (char*)malloc(path_length + 2U);
-  memset(new_path_buffer, 0x00, path_length);
+  ImageNode* new_node = (ImageNode*)calloc(1, sizeof(ImageNode));
+  char* new_path_buffer = (char*)malloc(path_length + 1U);
+  if (!new_node || !new_path_buffer) {
+    ESP_LOGE(TAG, "Out of memory adding %s", path);
+    free(new_node);
+    free(new_path_buffer);
+    return;
+  }
 
   strcpy(new_path_buffer, path);
   new_node->path = new_path_buffer;
@@ -90,14 +89,8 @@ void _driver_inits() {
   }
 }
 
-void _configure_frame_renderer() {
-  e_paper_hub_dev.frame_buffer = frame_buffer;
-  graphics_frame_buffer_clear(&frame_buffer, GRAPHICS_COLOR_WHITE);
-  graphics_renderer_attach(&frame_buffer);
-}
-
 void _configure_image_loop() {
-  static char full_path[1024];
+  static char full_path[280];
 
   DIR* d;
   struct dirent* dir;
@@ -118,8 +111,11 @@ void _configure_image_loop() {
 
     // Construct full path to check file type
     memset(full_path, 0x00, sizeof(full_path));
-    snprintf(full_path, sizeof(full_path), "%s/%s", SD_VFS_MOUNTING_POINT,
-             dir->d_name);
+    if (snprintf(full_path, sizeof(full_path), "%s/%s", SD_VFS_MOUNTING_POINT,
+                 dir->d_name) >= (int)sizeof(full_path)) {
+      ESP_LOGW(TAG, "Path too long, skipping %s", dir->d_name);
+      continue;
+    }
 
     // If the path referes to a File continue.
     if (stat(full_path, &st) == 0 && S_ISREG(st.st_mode)) {
@@ -155,59 +151,81 @@ void hub_initialize(const e_paper_hub_peripherals_config_t settings) {
   ESP_LOGI(TAG, "calling _driver_inits");
   _driver_inits();
 
-  ESP_LOGI(TAG, "calling _configure_frame_renderer");
-  _configure_frame_renderer();
-
-  ESP_LOGI(TAG, "calling _configure_image_loop");
-  _configure_image_loop();
+  if (e_paper_hub_dev.status.screen_status == 0 &&
+      e_paper_hub_dev.status.sdcard_status == 0) {
+    ESP_LOGI(TAG, "calling _configure_image_loop");
+    _configure_image_loop();
+  } else {
+    ESP_LOGE(TAG, "Hardware init failed, image loop disabled");
+  }
 
   ESP_LOGI(TAG, "initialization finished!");
 }
 
-void hub_render_next_image() {
-  static ImageNode* image;
+bool hub_is_ready(void) {
+  return e_paper_hub_dev.status.screen_status == 0 &&
+         e_paper_hub_dev.status.sdcard_status == 0;
+}
 
-  if (!image) {
-    image = e_paper_hub_dev.images;
+static size_t _file_read(void* ctx, uint8_t* dst, size_t n) {
+  return fread(dst, 1, n, (FILE*)ctx);
+}
+
+void hub_render_next_image() {
+  // Cursor into the (never freed) image list; wraps back to the head.
+  static ImageNode* cursor = NULL;
+
+  if (!cursor) {
+    cursor = e_paper_hub_dev.images;
   }
-  if (!image) {
+  if (!cursor) {
     ESP_LOGE(TAG, "Critical error! no image found!");
     return;
-  } else if (!image->path) {
-    ESP_LOGE(TAG, "Critical error! no image path found!");
-    return;
   }
+  ImageNode* image = cursor;
+  cursor = image->next;
 
   ESP_LOGI(TAG, "Reading file: %s", image->path);
-  FILE* image_file = fopen(image->path, "r");
+  FILE* image_file = fopen(image->path, "rb");
   if (!image_file) {
     ESP_LOGE(TAG, "Image in %s not found", image->path);
     return;
   }
 
-  ESP_LOGI(TAG, "Reading image");
-  memset(__file_bitmap_buffer, 0x00, sizeof(__file_bitmap_buffer));
-  fread((char*)__file_bitmap_buffer, 1, sizeof(__file_bitmap_buffer), image_file);
-  graphics_frame_buffer_clear(&e_paper_hub_dev.frame_buffer, GRAPHICS_COLOR_WHITE);
-  graphics_frame_buffer_draw_bitmap(&e_paper_hub_dev.frame_buffer, 0, 21,
-                                    (const uint8_t*)__file_bitmap_buffer,
-                                    SCREEN_WIDTH, SCREEN_HEIGHT,
-                                    GRAPHICS_COLOR_BLACK);
-  fclose(image_file);
-
-  // Draw and render
-  ESP_LOGI(TAG, "Drawing image");
-  graphics_renderer_update();
-
-  // FIX: Free memory after displaying image to prevent leak
-  free(image->path);
-  ImageNode* next = image->next;
-  free(image);
-  image = next;
-  e_paper_hub_dev.images = next;  // Update list to next node
-
-  // FIX: Circular buffer - reset to start when list is exhausted
-  if (!image && e_paper_hub_dev.images) {
-    image = e_paper_hub_dev.images;
+  if (fseek(image_file, 0, SEEK_END) == 0) {
+    const long size = ftell(image_file);
+    if (size != EPD_PLANE_BYTES) {
+      ESP_LOGW(TAG, "%s is %ld bytes, expected %d", image->path, size,
+               EPD_PLANE_BYTES);
+    }
+    fseek(image_file, 0, SEEK_SET);
   }
+
+  uint8_t* chunk = heap_caps_malloc(EPD_CHUNK_BYTES, MALLOC_CAP_DMA);
+  if (!chunk) {
+    ESP_LOGE(TAG, "No memory for the DMA chunk");
+    fclose(image_file);
+    return;
+  }
+
+  ws42_driver_wake();
+
+  ws42_driver_begin_bw();
+  int err = epd_stream_bw_plane(chunk, EPD_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
+                                _file_read, image_file,
+                                ws42_driver_stream_sink, NULL);
+  if (!err) {
+    ws42_driver_begin_red();
+    err = epd_stream_fill(chunk, EPD_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
+                          ws42_driver_stream_sink, NULL);
+  }
+  if (err) {
+    ESP_LOGE(TAG, "Streaming to the panel failed");
+  } else {
+    ws42_driver_refresh();
+  }
+  ws42_driver_sleep();
+
+  free(chunk);
+  fclose(image_file);
 }
