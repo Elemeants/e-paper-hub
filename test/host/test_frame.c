@@ -84,6 +84,40 @@ int main(void) {
   for (int i = 0; i < EPD_CHUNK_BYTES; i++) black += bw[i] != 0xFF;
   CHECK(black > 0);
 
+  /* draw_line / draw_rectangle (must terminate) */
+  {
+    graphics_frame_buffer_t lb = {bw, NULL, EPD_W, 20, 0};
+    graphics_frame_buffer_clear(&lb, GRAPHICS_COLOR_WHITE);
+    graphics_frame_buffer_draw_line(&lb, 2, 5, 12, 5, GRAPHICS_COLOR_BLACK);
+    for (int x = 0; x < 20; x++) CHECK(bit(bw, 5, x) == !(x >= 2 && x <= 12));
+    CHECK(bit(bw, 4, 5) == 1 && bit(bw, 6, 5) == 1);
+
+    graphics_frame_buffer_clear(&lb, GRAPHICS_COLOR_WHITE);
+    graphics_frame_buffer_draw_line(&lb, 7, 2, 7, 15, GRAPHICS_COLOR_BLACK);
+    for (int y = 0; y < 20; y++) CHECK(bit(bw, y, 7) == !(y >= 2 && y <= 15));
+    CHECK(bit(bw, 8, 6) == 1 && bit(bw, 8, 8) == 1);
+
+    graphics_frame_buffer_clear(&lb, GRAPHICS_COLOR_WHITE);
+    graphics_frame_buffer_draw_line(&lb, 3, 3, 13, 13, GRAPHICS_COLOR_BLACK);
+    for (int i = 0; i <= 10; i++) CHECK(bit(bw, 3 + i, 3 + i) == 0);
+    CHECK(bit(bw, 4, 3) == 1);
+    graphics_frame_buffer_clear(&lb, GRAPHICS_COLOR_WHITE);
+    graphics_frame_buffer_draw_line(&lb, 13, 3, 3, 13, GRAPHICS_COLOR_BLACK);
+    for (int i = 0; i <= 10; i++) CHECK(bit(bw, 3 + i, 13 - i) == 0);
+
+    graphics_frame_buffer_clear(&lb, GRAPHICS_COLOR_WHITE);
+    graphics_frame_buffer_draw_rectangle(&lb, 2, 2, 10, 8, GRAPHICS_COLOR_BLACK);
+    for (int x = 2; x <= 12; x++) {
+      CHECK(bit(bw, 2, x) == 0);
+      CHECK(bit(bw, 10, x) == 0);
+    }
+    for (int y = 2; y <= 10; y++) {
+      CHECK(bit(bw, y, 2) == 0);
+      CHECK(bit(bw, y, 12) == 0);
+    }
+    CHECK(bit(bw, 6, 7) == 1); /* interior untouched */
+  }
+
   /* destroy must not free (stack buffer) and just resets */
   graphics_frame_buffer_destroy(&fb);
   CHECK(fb.bw == NULL && fb.width == 0);

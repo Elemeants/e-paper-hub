@@ -15,20 +15,6 @@
 
 /** Private functions */
 
-static inline int16_t _math_calculate_slope_distances(uint16_t dx,
-                                                      uint16_t dy) {
-  dx = dx == 0 ? 1 : dx;  // Prevent division by zero
-  dy = dy == 0 ? 1 : dy;  // Prevent division by zero
-  return dy / dx;
-}
-
-static inline int16_t _math_calculate_slope_points(uint16_t x1, uint16_t y1,
-                                                   uint16_t x2, uint16_t y2) {
-  int16_t dx = abs(x2 - x1);
-  int16_t dy = abs(y2 - y1);
-  return _math_calculate_slope_distances(dx, dy);
-}
-
 static inline uint8_t _ensure_bounds(uint16_t x1, uint16_t y1, uint16_t x2,
                                      uint16_t y2, uint16_t width,
                                      uint16_t height) {
@@ -130,25 +116,26 @@ void graphics_frame_buffer_draw_line(graphics_frame_buffer_t *frame_buffer,
     return;  // Out of bounds
   }
 
-  // Bresenham's line algorithm - handles all 8 octants
-  int16_t x = x1;
-  int16_t y = y1;
-  int16_t dx = x2 - x1;
-  int16_t dy = y2 - y1;
-  int16_t sx = (dx > 0) ? 1 : ((dx < 0) ? -1 : 0);
-  int16_t sy = (dy > 0) ? 1 : ((dy < 0) ? -1 : 0);
-  int16_t err = (dx > dy) ? (dx / 2) : (dy / 2);
+  // Standard Bresenham, all octants.
+  int32_t x = x1;
+  int32_t y = y1;
+  const int32_t dx = abs((int32_t)x2 - (int32_t)x1);
+  const int32_t dy = -abs((int32_t)y2 - (int32_t)y1);
+  const int32_t sx = x1 < x2 ? 1 : -1;
+  const int32_t sy = y1 < y2 ? 1 : -1;
+  int32_t err = dx + dy;
 
   while (1) {
     graphics_frame_buffer_draw_pixel(frame_buffer, (uint16_t)x, (uint16_t)y, color);
-
     if (x == x2 && y == y2) break;
-    err -= abs(dx);
-    err -= abs(dy);
-    if (err < 0) {
-      if (sx != 0) x += sx;
-    } else {
-      if (sy != 0) y += sy;
+    const int32_t e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x += sx;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y += sy;
     }
   }
 }
