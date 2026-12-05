@@ -12,7 +12,7 @@
 
 /** Private variables */
 
-static const char TAG[] = "sd_spi_driver";
+static const char* TAG = "sd_spi_driver";
 static sdcard_driver_config_t sdcard_config;
 static sdmmc_card_t *sdcard_card = NULL;
 

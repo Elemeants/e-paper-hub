@@ -16,6 +16,13 @@
 #define NOT_WAIT_BUSY 0
 #define NOTHING 0x00
 
+/** UC8176 command payloads */
+
+#define UC8176_BOOSTER_SOFT_START_PHASE 0x17 /* same value for phases A, B and C */
+#define UC8176_PANEL_SETTING_BWR_LUT_OTP 0x0F
+#define UC8176_VCOM_DATA_INTERVAL_SLEEP 0xF7
+#define UC8176_DEEP_SLEEP_CHECK_CODE 0xA5
+
 /** Init sequence helpers */
 
 typedef struct {
@@ -28,9 +35,10 @@ typedef struct {
 
 static const ws42_driver_init_table_entry_t _ws42_driver_init_seq[] =
     {
-        {WS42_Driver_CMD_BOOSTER_SOFT_ST, 3, NOT_WAIT_BUSY, {0x17, 0x17, 0x17}},
+        {WS42_Driver_CMD_BOOSTER_SOFT_ST, 3, NOT_WAIT_BUSY, {UC8176_BOOSTER_SOFT_START_PHASE, UC8176_BOOSTER_SOFT_START_PHASE,
+                                             UC8176_BOOSTER_SOFT_START_PHASE}},
         {WS42_Driver_CMD_POWER_ON, 0, WAIT_BUSY, {NOTHING}},
-        {WS42_Driver_CMD_PANEL_SETTINGS, 1, NOT_WAIT_BUSY, {0x0F}},
+        {WS42_Driver_CMD_PANEL_SETTINGS, 1, NOT_WAIT_BUSY, {UC8176_PANEL_SETTING_BWR_LUT_OTP}},
 };
 
 /** Private variables */
@@ -207,14 +215,14 @@ esp_err_t ws42_driver_refresh(void) {
 
 esp_err_t ws42_driver_sleep(void) {
   ws42_driver_send_command(WS42_Driver_CMD_VCOM_SET);
-  ws42_driver_send_data(0xF7);
+  ws42_driver_send_data(UC8176_VCOM_DATA_INTERVAL_SLEEP);
   ws42_driver_send_command(WS42_Driver_CMD_POWER_OFF);
   esp_err_t err = ws42_driver_wait_busy_ack(CFG_DISPLAY_BUSY_TIMEOUT_MS);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Busy timeout after power off, sleeping anyway");
   }
   ws42_driver_send_command(WS42_Driver_CMD_DEEP_SLEEP);
-  ws42_driver_send_data(0xA5);
+  ws42_driver_send_data(UC8176_DEEP_SLEEP_CHECK_CODE);
   return err;
 }
 
