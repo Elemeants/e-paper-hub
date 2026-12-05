@@ -10,16 +10,16 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#define EPD_W 400
-#define EPD_H 300
-#define EPD_ROW_BYTES 50
-#define EPD_PLANE_BYTES 15000
-#define EPD_CHUNK_BYTES 1000 /* 20 rows */
+#include "config/render_config.h"
 
-#define EPD_BW_WHITE 0xFF
-/* Single polarity switch for the red plane (0xFF = no red on Waveshare
- * epd4in2b V1; verify on hardware, see notes). */
-#define EPD_RED_NONE 0xFF
+/* Aliases kept for one release; new code uses the CFG_* names. */
+#define EPD_W CFG_DISPLAY_W
+#define EPD_H CFG_DISPLAY_H
+#define EPD_ROW_BYTES CFG_DISPLAY_ROW_BYTES
+#define EPD_PLANE_BYTES CFG_DISPLAY_PLANE_BYTES
+#define EPD_CHUNK_BYTES CFG_RENDER_CHUNK_BYTES
+#define EPD_BW_WHITE CFG_DISPLAY_BW_WHITE_BYTE
+#define EPD_RED_NONE CFG_DISPLAY_RED_NONE_BYTE
 
 /** Reads up to n bytes into dst; returns bytes read (0 on EOF), or a negative
  * value on a read error (aborts the stream). */
