@@ -26,7 +26,7 @@ static esp_err_t _send_plane(uint8_t *chunk, bool red, graphics_draw_cb_t draw_c
 
   for (uint16_t y = 0; y < EPD_H; y += BAND_ROWS) {
     fb.y_origin = y;
-    memset(chunk, 0xFF, EPD_CHUNK_BYTES);
+    memset(chunk, red ? EPD_RED_NONE : EPD_BW_WHITE, EPD_CHUNK_BYTES);
     draw_cb(&fb, ctx);
     esp_err_t err = ws42_driver_send_data_buffer(chunk, EPD_CHUNK_BYTES);
     if (err != ESP_OK) {
@@ -43,9 +43,11 @@ esp_err_t graphics_renderer_render(graphics_draw_cb_t draw_cb, void *ctx) {
     return ESP_ERR_NO_MEM;
   }
 
-  ws42_driver_wake();
-  ws42_driver_begin_bw();
-  esp_err_t err = _send_plane(chunk, false, draw_cb, ctx);
+  esp_err_t err = ws42_driver_wake();
+  if (err == ESP_OK) {
+    ws42_driver_begin_bw();
+    err = _send_plane(chunk, false, draw_cb, ctx);
+  }
   if (err == ESP_OK) {
     ws42_driver_begin_red();
     err = _send_plane(chunk, true, draw_cb, ctx);

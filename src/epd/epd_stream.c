@@ -7,8 +7,7 @@
 #include <string.h>
 
 static size_t _round_chunk(size_t chunk_sz) {
-  chunk_sz -= chunk_sz % EPD_ROW_BYTES;
-  return chunk_sz < EPD_ROW_BYTES ? EPD_ROW_BYTES : chunk_sz;
+  return chunk_sz - chunk_sz % EPD_ROW_BYTES;
 }
 
 int epd_stream_fill(uint8_t* chunk, size_t chunk_sz, size_t total,
@@ -28,6 +27,7 @@ int epd_stream_bw_plane(uint8_t* chunk, size_t chunk_sz, unsigned y_offset,
                         epd_read_fn rd, void* rctx, epd_sink_fn sink,
                         void* sctx) {
   chunk_sz = _round_chunk(chunk_sz);
+  if (chunk_sz == 0) return -1;
   if (y_offset > EPD_H) y_offset = EPD_H;
 
   size_t pad = (size_t)y_offset * EPD_ROW_BYTES;

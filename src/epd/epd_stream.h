@@ -28,8 +28,8 @@ typedef int (*epd_sink_fn)(void* ctx, const uint8_t* buf, size_t n);
 /**
  * Streams exactly EPD_PLANE_BYTES: y_offset rows of 0xFF, then
  * (EPD_H - y_offset) rows read from rd (short reads padded with 0xFF).
- * chunk_sz is rounded down to a multiple of EPD_ROW_BYTES (min one row).
- * Returns 0 on success, non-zero if the sink failed.
+ * chunk_sz is rounded down to a multiple of EPD_ROW_BYTES (a chunk smaller than one row is an error).
+ * Returns 0 on success, non-zero on error or sink failure.
  */
 int epd_stream_bw_plane(uint8_t* chunk, size_t chunk_sz, unsigned y_offset,
                         epd_read_fn rd, void* rctx, epd_sink_fn sink,

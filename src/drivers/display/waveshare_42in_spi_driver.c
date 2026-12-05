@@ -101,7 +101,7 @@ static void _ws42_driver_init_gpio(void) {
   gpio_set_level(driver_config.gpio_dc_pin, 0);
 }
 
-static void _ws42_driver_exec_init_table(void) {
+static esp_err_t _ws42_driver_exec_init_table(void) {
   for (uint8_t tb_idx = 0; tb_idx < ARRAY_SIZE(_ws42_driver_init_seq); tb_idx++) {
     const ws42_driver_init_table_entry_t entry = _ws42_driver_init_seq[tb_idx];
 
@@ -114,9 +114,11 @@ static void _ws42_driver_exec_init_table(void) {
     if (entry.wait_busy) {
       if (ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS) != ESP_OK) {
         ESP_LOGE(TAG, "Busy timeout after cmd 0x%02X", entry.cmd);
+        return ESP_ERR_TIMEOUT;
       }
     }
   }
+  return ESP_OK;
 }
 
 static void _ws42_driver_spi_send_byte(const uint8_t data, const uint8_t data_command,
@@ -154,6 +156,7 @@ static esp_err_t _ws42_driver_init_spi_device(void) {
   ret = spi_bus_add_device(driver_config.spi_bus, &devcfg, &spi);
   if (ret != ESP_OK) {
     ESP_LOGE(TAG, "SPI device add error: %d", ret);
+    spi_bus_free(driver_config.spi_bus);
     return ret;
   }
 
@@ -180,9 +183,9 @@ void ws42_driver_hard_reset(void) {
   sleep_ms(200);
 }
 
-void ws42_driver_wake(void) {
+esp_err_t ws42_driver_wake(void) {
   ws42_driver_hard_reset();
-  _ws42_driver_exec_init_table();
+  return _ws42_driver_exec_init_table();
 }
 
 void ws42_driver_begin_bw(void) {
@@ -203,13 +206,17 @@ esp_err_t ws42_driver_refresh(void) {
   return err;
 }
 
-void ws42_driver_sleep(void) {
+esp_err_t ws42_driver_sleep(void) {
   ws42_driver_send_command(WS42_Driver_CMD_VCOM_SET);
   ws42_driver_send_data(0xF7);
   ws42_driver_send_command(WS42_Driver_CMD_POWER_OFF);
-  ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS);
+  esp_err_t err = ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "Busy timeout after power off, sleeping anyway");
+  }
   ws42_driver_send_command(WS42_Driver_CMD_DEEP_SLEEP);
   ws42_driver_send_data(0xA5);
+  return err;
 }
 
 esp_err_t ws42_driver_wait_busy_ack(uint32_t timeout_ms) {

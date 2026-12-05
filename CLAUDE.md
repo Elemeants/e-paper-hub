@@ -35,7 +35,7 @@ short reads padded 0xFF; always exactly 15000 B) -> `0x13` + `epd_stream_fill(EP
 (full B/W/R refresh takes about 15 s) -> sleep (`0x50 {0xF7}`, `0x02`, wait, `0x07 {0xA5}`) -> free chunk, fclose.
 The old `clear_screen` step is gone (it was useless: the following 0x10 write overwrites the panel RAM anyway).
 UI path: `graphics_renderer_render` runs the same protocol but fills each 20-row band via the draw callback (once per plane).
-Image format: 400x300, 1bpp, MSB first, 15000 B; bit 1 = white, bit 0 = black. Details: `notes/architecture-investigation.md`.
+Image format: 400x300, 1bpp, MSB first, 15000 B; bit 1 = white, bit 0 = black. SD images are shifted down 21 rows, so only 13950 B (279 rows) of the file are read and the last 21 rows are clipped. Details: `notes/architecture-investigation.md`.
 
 ## Memory budget (ESP32, ~320 KB heap max, no PSRAM)
 Measured with `pio run`: RAM 166324 B (50.8%) before the refactor (build-fixed baseline) -> 15564 B (4.7%) after; flash 302105 -> 302685 B.

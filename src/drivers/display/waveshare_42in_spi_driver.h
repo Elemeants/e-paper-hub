@@ -169,7 +169,7 @@ void ws42_driver_hard_reset(void);
 /**
  * @brief Wakes the panel: hard reset, 0x06 booster {17,17,17}, 0x04 power on + wait, 0x00 panel setting {0x0F}.
  */
-void ws42_driver_wake(void);
+esp_err_t ws42_driver_wake(void);
 
 /** @brief Starts the black/white plane write (0x10). Follow with 15000 data bytes. */
 void ws42_driver_begin_bw(void);
@@ -181,7 +181,7 @@ void ws42_driver_begin_red(void);
 esp_err_t ws42_driver_refresh(void);
 
 /** @brief Powers the panel down: 0x50 {0xF7}, 0x02, wait, 0x07 {0xA5}. Needs wake() again afterwards. */
-void ws42_driver_sleep(void);
+esp_err_t ws42_driver_sleep(void);
 
 /**
  * @brief Sends a ws42_driver_cmd_e command to the display.

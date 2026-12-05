@@ -192,9 +192,14 @@ void hub_render_next_image() {
     return;
   }
 
+  // Image files are 15000 B (full 400x300 plane). Because the image is shifted
+  // down by HUB_IMAGE_Y_OFFSET rows, only EPD_PLANE_BYTES - 21*50 = 13950 B are
+  // read; the last 21 rows are clipped (same as the original y=21 behaviour).
   if (fseek(image_file, 0, SEEK_END) == 0) {
     const long size = ftell(image_file);
-    if (size != EPD_PLANE_BYTES) {
+    if (size < 0) {
+      ESP_LOGW(TAG, "Could not determine size of %s", image->path);
+    } else if (size != EPD_PLANE_BYTES) {
       ESP_LOGW(TAG, "%s is %ld bytes, expected %d", image->path, size,
                EPD_PLANE_BYTES);
     }
@@ -208,19 +213,22 @@ void hub_render_next_image() {
     return;
   }
 
-  ws42_driver_wake();
-
-  ws42_driver_begin_bw();
-  int err = epd_stream_bw_plane(chunk, EPD_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
-                                _file_read, image_file,
-                                ws42_driver_stream_sink, NULL);
+  int err = ws42_driver_wake() != ESP_OK;
+  if (err) {
+    ESP_LOGE(TAG, "Display wake failed");
+  } else {
+    ws42_driver_begin_bw();
+    err = epd_stream_bw_plane(chunk, EPD_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
+                              _file_read, image_file,
+                              ws42_driver_stream_sink, NULL);
+  }
   if (!err) {
     ws42_driver_begin_red();
     err = epd_stream_fill(chunk, EPD_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
                           ws42_driver_stream_sink, NULL);
   }
   if (err) {
-    ESP_LOGE(TAG, "Streaming to the panel failed");
+    ESP_LOGE(TAG, "Rendering failed, skipping refresh");
   } else {
     ws42_driver_refresh();
   }
