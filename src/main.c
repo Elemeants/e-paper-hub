@@ -12,6 +12,7 @@
 #include "drivers/battery/max17048_i2c_driver.h"
 #include "drivers/display/waveshare_42in_spi_driver.h"
 #include "drivers/sdcard/sd_spi_driver.h"
+#include "config/app_config.h"
 #include "config/battery_config.h"
 #include "config/display_config.h"
 #include "config/storage_config.h"
@@ -67,6 +68,6 @@ void app_main() {
 
   while (1) {
     hub_render_next_image();
-    sleep_ms(10000);
+    sleep_ms(CFG_APP_IMAGE_PERIOD_MS);
   }
 }

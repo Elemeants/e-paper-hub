@@ -15,8 +15,6 @@
 #define WAIT_BUSY 1
 #define NOT_WAIT_BUSY 0
 #define NOTHING 0x00
-#define BUSY_TIMEOUT_MS 2000
-#define REFRESH_TIMEOUT_MS 30000
 
 /** Init sequence helpers */
 
@@ -61,7 +59,7 @@ __handle_data_command_pre_transmision(spi_transaction_t* trans) {
 
 static spi_device_interface_config_t ws42_driver_get_spi_device_config(void) {
   spi_device_interface_config_t devcfg = {
-      .clock_speed_hz = SPI_MASTER_FREQ_26M,
+      .clock_speed_hz = CFG_DISPLAY_SPI_FREQ_HZ,
       .mode = 0,
       .spics_io_num = driver_config.spi_cs_pin,
       .queue_size = 12,
@@ -113,7 +111,7 @@ static esp_err_t _ws42_driver_exec_init_table(void) {
     }
 
     if (entry.wait_busy) {
-      if (ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS) != ESP_OK) {
+      if (ws42_driver_wait_busy_ack(CFG_DISPLAY_BUSY_TIMEOUT_MS) != ESP_OK) {
         ESP_LOGE(TAG, "Busy timeout after cmd 0x%02X", entry.cmd);
         return ESP_ERR_TIMEOUT;
       }
@@ -200,9 +198,9 @@ void ws42_driver_begin_red(void) {
 esp_err_t ws42_driver_refresh(void) {
   ws42_driver_send_command(WS42_Driver_CMD_DISPLAY_REFRESH);
   sleep_ms(200);  // BUSY needs a moment to assert after 0x12
-  esp_err_t err = ws42_driver_wait_busy_ack(REFRESH_TIMEOUT_MS);
+  esp_err_t err = ws42_driver_wait_busy_ack(CFG_DISPLAY_REFRESH_TIMEOUT_MS);
   if (err != ESP_OK) {
-    ESP_LOGE(TAG, "Refresh did not finish in %d ms", REFRESH_TIMEOUT_MS);
+    ESP_LOGE(TAG, "Refresh did not finish in %d ms", CFG_DISPLAY_REFRESH_TIMEOUT_MS);
   }
   return err;
 }
@@ -211,7 +209,7 @@ esp_err_t ws42_driver_sleep(void) {
   ws42_driver_send_command(WS42_Driver_CMD_VCOM_SET);
   ws42_driver_send_data(0xF7);
   ws42_driver_send_command(WS42_Driver_CMD_POWER_OFF);
-  esp_err_t err = ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS);
+  esp_err_t err = ws42_driver_wait_busy_ack(CFG_DISPLAY_BUSY_TIMEOUT_MS);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Busy timeout after power off, sleeping anyway");
   }

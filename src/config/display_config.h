@@ -32,6 +32,21 @@
 #define CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES 1000
 #endif
 
+/** SPI clock to the panel in Hz (the driver uses SPI_MASTER_FREQ_26M, i.e. 26.67 MHz, by default). */
+#ifndef CFG_DISPLAY_SPI_FREQ_HZ
+#define CFG_DISPLAY_SPI_FREQ_HZ 26666666
+#endif
+
+/** Timeout of regular BUSY waits (power on/off), in ms. */
+#ifndef CFG_DISPLAY_BUSY_TIMEOUT_MS
+#define CFG_DISPLAY_BUSY_TIMEOUT_MS 2000
+#endif
+
+/** Timeout of the refresh BUSY wait, in ms (a full B/W/R refresh takes about 15 s). */
+#ifndef CFG_DISPLAY_REFRESH_TIMEOUT_MS
+#define CFG_DISPLAY_REFRESH_TIMEOUT_MS 30000
+#endif
+
 /** Derived values (not overridable). */
 #define CFG_DISPLAY_ROW_BYTES (CFG_DISPLAY_W / 8)
 #define CFG_DISPLAY_PLANE_BYTES (CFG_DISPLAY_ROW_BYTES * CFG_DISPLAY_H)
