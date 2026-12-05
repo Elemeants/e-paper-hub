@@ -41,6 +41,11 @@ struct ImageNode {
    * @brief A pointer to the next ImageNode in the linked list, or NULL if this is the last node.
    */
   struct ImageNode* next;
+
+  /**
+   * @brief 1-based position of this image in the list.
+   */
+  uint16_t index;
 };
 typedef struct ImageNode ImageNode;
 
@@ -117,6 +122,11 @@ typedef struct {
    * @brief Current battery level as a percentage (0-100).
    */
   uint8_t battery_level;
+
+  /**
+   * @brief Number of images in the list.
+   */
+  uint16_t image_count;
 } e_paper_hub_system_stats_t;
 
 /**
@@ -152,3 +162,8 @@ void hub_render_next_image(void);
  * @brief True when the screen and SD card initialised, i.e. the image loop may run.
  */
 bool hub_is_ready(void);
+
+/**
+ * @brief Number of images matching `CFG_STORAGE_IMAGE_EXT` found on the SD card (0 if none or SD unavailable).
+ */
+uint16_t hub_get_image_count(void);
