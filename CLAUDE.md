@@ -31,7 +31,7 @@ malloc'd linked list that is never freed) -> if screen and SD are OK, loop `hub_
 (a static cursor walks the list and wraps to the head).
 Render (SD image): fopen "rb" -> `heap_caps_malloc(EPD_CHUNK_BYTES=1000, MALLOC_CAP_DMA)` -> `ws42_driver_wake()` (hard reset, 0x06 booster
 {17,17,17}, 0x04 + wait, 0x00 {0x0F}) -> `0x10` + `epd_stream_bw_plane` (21 rows of 0xFF, then the file in 1000 B chunks,
-short reads padded 0xFF; always exactly 15000 B) -> `0x13` + `epd_stream_fill(EPD_RED_NONE)` -> `0x12` refresh, wait up to 30 s
+short reads/EOF padded 0xFF; always exactly 15000 B; `epd_read_fn` returns `ssize_t`, negative = read error (hub checks `ferror()`) which aborts the stream, skips 0x13 and the refresh, but still sleeps the panel) -> `0x13` + `epd_stream_fill(EPD_RED_NONE)` -> `0x12` refresh, wait up to 30 s
 (full B/W/R refresh takes about 15 s) -> sleep (`0x50 {0xF7}`, `0x02`, wait, `0x07 {0xA5}`) -> free chunk, fclose.
 The old `clear_screen` step is gone (it was useless: the following 0x10 write overwrites the panel RAM anyway).
 UI path: `graphics_renderer_render` runs the same protocol but fills each 20-row band via the draw callback (once per plane).
@@ -57,6 +57,7 @@ Removed: `__frame_buffer` 120000, `__file_bitmap_buffer` 15000, `renderer_buffer
 - Repo is on `/mnt/f` (WSL): working tree files are often CRLF while HEAD is LF. Many files show as modified by line endings only. Normalize to LF (`sed -i 's/\r$//'`) before committing; do not add .gitattributes.
 - **Hardware verification needed: red polarity.** In the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and a 0 bit means red, so an all-zero red plane gives an all-red screen. The code sends 0xFF (`EPD_RED_NONE`, the single switch in `src/epd/epd_stream.h`). Confirm on the real panel; if the screen shows all red/ghosting, flip `EPD_RED_NONE`.
 - A B/W/R full refresh takes about 15 s; busy timeouts must be 20-30 s (refresh uses 30 s, other waits 2 s).
+- **Hardware verification needed: BUSY pull-down.** The BUSY input (GPIO25) uses a pull-down (UC8176: low = busy, high = idle) so a disconnected panel reads busy and busy waits return `ESP_ERR_TIMEOUT` rather than passing. Confirm a real panel still drives BUSY high when idle (no external pull-down fighting it).
 - `ws42_driver_send_data_buffer` rejects lengths over `EPD_CHUNK_BYTES` (bus `max_transfer_sz`); a stream chunk must be a multiple of one 50 B row.
 - `src/CMakeLists.txt` GLOBs everything under `src/`: never put host tests or `main()` files there.
 - Git identity is not configured globally; use `git -c user.name=... -c user.email=...`.

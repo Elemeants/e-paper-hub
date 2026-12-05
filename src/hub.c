@@ -167,8 +167,11 @@ bool hub_is_ready(void) {
          e_paper_hub_dev.status.sdcard_status == 0;
 }
 
-static size_t _file_read(void* ctx, uint8_t* dst, size_t n) {
-  return fread(dst, 1, n, (FILE*)ctx);
+static ssize_t _file_read(void* ctx, uint8_t* dst, size_t n) {
+  size_t got = fread(dst, 1, n, (FILE*)ctx);
+  // A short read is EOF (padded by the stream) unless the stream has an error.
+  if (got < n && ferror((FILE*)ctx)) return -1;
+  return (ssize_t)got;
 }
 
 void hub_render_next_image() {
@@ -228,7 +231,7 @@ void hub_render_next_image() {
                           ws42_driver_stream_sink, NULL);
   }
   if (err) {
-    ESP_LOGE(TAG, "Rendering failed, skipping refresh");
+    ESP_LOGE(TAG, "Rendering failed (display or SD read error), skipping refresh");
   } else {
     ws42_driver_refresh();
   }

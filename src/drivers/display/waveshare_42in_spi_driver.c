@@ -89,11 +89,12 @@ static void _ws42_driver_init_gpio(void) {
   pin.pin_bit_mask = _BIT(driver_config.gpio_dc_pin);
   gpio_config(&pin);
 
-  // BUSY pin - INPUT with pull-up to detect LOW signal
+  // BUSY pin - INPUT with pull-down: UC8176 BUSY is LOW = busy, HIGH = idle, so a
+  // disconnected panel reads busy and wait_busy_ack times out instead of passing.
   pin.intr_type = GPIO_INTR_DISABLE;
   pin.mode = GPIO_MODE_INPUT;
-  pin.pull_up_en = ENABLE;  // FIX: Add pull-up for proper BUSY detection
-  pin.pull_down_en = DISABLE;
+  pin.pull_up_en = DISABLE;
+  pin.pull_down_en = ENABLE;
   pin.pin_bit_mask = _BIT(driver_config.gpio_busy_pin);
   gpio_config(&pin);
 
