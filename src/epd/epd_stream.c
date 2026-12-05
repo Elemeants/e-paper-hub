@@ -38,7 +38,9 @@ int epd_stream_bw_plane(uint8_t* chunk, size_t chunk_sz, unsigned y_offset,
   int eof = 0;
   while (remaining > 0) {
     size_t n = remaining < chunk_sz ? remaining : chunk_sz;
-    size_t got = eof ? 0 : rd(rctx, chunk, n);
+    ssize_t r = eof ? 0 : rd(rctx, chunk, n);
+    if (r < 0) return -1;
+    size_t got = (size_t)r;
     if (got > n) got = n;
     if (got < n) {
       eof = 1;

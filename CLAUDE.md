@@ -31,7 +31,7 @@ malloc'd linked list that is never freed) -> if screen and SD are OK, loop `hub_
 (a static cursor walks the list and wraps to the head).
 Render (SD image): fopen "rb" -> `heap_caps_malloc(EPD_CHUNK_BYTES=1000, MALLOC_CAP_DMA)` -> `ws42_driver_wake()` (hard reset, 0x06 booster
 {17,17,17}, 0x04 + wait, 0x00 {0x0F}) -> `0x10` + `epd_stream_bw_plane` (21 rows of 0xFF, then the file in 1000 B chunks,
-short reads padded 0xFF; always exactly 15000 B) -> `0x13` + `epd_stream_fill(EPD_RED_NONE)` -> `0x12` refresh, wait up to 30 s
+short reads/EOF padded 0xFF; always exactly 15000 B; `epd_read_fn` returns `ssize_t`, negative = read error (hub checks `ferror()`) which aborts the stream, skips 0x13 and the refresh, but still sleeps the panel) -> `0x13` + `epd_stream_fill(EPD_RED_NONE)` -> `0x12` refresh, wait up to 30 s
 (full B/W/R refresh takes about 15 s) -> sleep (`0x50 {0xF7}`, `0x02`, wait, `0x07 {0xA5}`) -> free chunk, fclose.
 The old `clear_screen` step is gone (it was useless: the following 0x10 write overwrites the panel RAM anyway).
 UI path: `graphics_renderer_render` runs the same protocol but fills each 20-row band via the draw callback (once per plane).
