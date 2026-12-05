@@ -13,9 +13,18 @@
 #define CFG_RENDER_CHUNK_BYTES 1000
 #endif
 
+/** Rows of white padding above an SD image (the image is shifted down by this much). */
+#ifndef CFG_RENDER_IMAGE_Y_OFFSET
+#define CFG_RENDER_IMAGE_Y_OFFSET 21
+#endif
+
 /** Derived values (not overridable). */
 #define CFG_RENDER_BAND_ROWS (CFG_RENDER_CHUNK_BYTES / CFG_DISPLAY_ROW_BYTES)
+/** Bytes read from an SD image file; the last CFG_RENDER_IMAGE_Y_OFFSET rows are clipped. */
+#define CFG_RENDER_IMAGE_READ_BYTES \
+  (CFG_DISPLAY_PLANE_BYTES - CFG_RENDER_IMAGE_Y_OFFSET * CFG_DISPLAY_ROW_BYTES)
 
+_Static_assert(CFG_RENDER_IMAGE_Y_OFFSET < CFG_DISPLAY_H, "image offset must be inside the panel");
 _Static_assert(CFG_RENDER_CHUNK_BYTES >= CFG_DISPLAY_ROW_BYTES, "chunk >= one row");
 _Static_assert(CFG_RENDER_CHUNK_BYTES % CFG_DISPLAY_ROW_BYTES == 0, "chunk must be whole rows");
 _Static_assert(CFG_DISPLAY_PLANE_BYTES % CFG_RENDER_CHUNK_BYTES == 0,

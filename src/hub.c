@@ -6,12 +6,11 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "config/render_config.h"
 #include "epd/epd_stream.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "utils/timing.h"
-
-#define HUB_IMAGE_Y_OFFSET 21
 
 /** Private variables */
 
@@ -196,15 +195,15 @@ void hub_render_next_image() {
   }
 
   // Image files are 15000 B (full 400x300 plane). Because the image is shifted
-  // down by HUB_IMAGE_Y_OFFSET rows, only EPD_PLANE_BYTES - 21*50 = 13950 B are
-  // read; the last 21 rows are clipped (same as the original y=21 behaviour).
+  // down by CFG_RENDER_IMAGE_Y_OFFSET rows, only CFG_RENDER_IMAGE_READ_BYTES (13950 B
+  // by default) are read; the last CFG_RENDER_IMAGE_Y_OFFSET rows are clipped.
   if (fseek(image_file, 0, SEEK_END) == 0) {
     const long size = ftell(image_file);
     if (size < 0) {
       ESP_LOGW(TAG, "Could not determine size of %s", image->path);
-    } else if (size != EPD_PLANE_BYTES) {
+    } else if (size != CFG_DISPLAY_PLANE_BYTES) {
       ESP_LOGW(TAG, "%s is %ld bytes, expected %d", image->path, size,
-               EPD_PLANE_BYTES);
+               CFG_DISPLAY_PLANE_BYTES);
     }
     fseek(image_file, 0, SEEK_SET);
   }
@@ -221,13 +220,14 @@ void hub_render_next_image() {
     ESP_LOGE(TAG, "Display wake failed");
   } else {
     ws42_driver_begin_bw();
-    err = epd_stream_bw_plane(chunk, CFG_RENDER_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
+    err = epd_stream_bw_plane(chunk, CFG_RENDER_CHUNK_BYTES, CFG_RENDER_IMAGE_Y_OFFSET,
                               _file_read, image_file,
                               ws42_driver_stream_sink, NULL);
   }
   if (!err) {
     ws42_driver_begin_red();
-    err = epd_stream_fill(chunk, CFG_RENDER_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
+    err = epd_stream_fill(chunk, CFG_RENDER_CHUNK_BYTES, CFG_DISPLAY_PLANE_BYTES,
+                          CFG_DISPLAY_RED_NONE_BYTE,
                           ws42_driver_stream_sink, NULL);
   }
   if (err) {
