@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "epd/epd_stream.h"
+#include "config/display_config.h"
 #include "utils/timing.h"
 
 #define WAIT_BUSY 1
@@ -49,7 +49,7 @@ static spi_bus_config_t ws42_driver_get_spi_bus_config(void) {
                              .sclk_io_num = driver_config.spi_clk_pin,
                              .quadwp_io_num = -1,
                              .quadhd_io_num = -1,
-                             .max_transfer_sz = EPD_CHUNK_BYTES};
+                             .max_transfer_sz = CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES};
   return buscfg;
 }
 
@@ -247,7 +247,7 @@ void ws42_driver_send_data(uint8_t data) {
 }
 
 esp_err_t ws42_driver_send_data_buffer(const uint8_t* data, size_t data_length) {
-  if (data_length > EPD_CHUNK_BYTES) {
+  if (data_length > CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES) {
     ESP_LOGE(TAG, "SPI buffer too large: %u", (unsigned)data_length);
     return ESP_ERR_INVALID_SIZE;
   }

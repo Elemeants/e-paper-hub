@@ -9,11 +9,8 @@
 
 #include <esp_err.h>
 
-#include "epd/epd_stream.h"
+#include "config/render_config.h"
 #include "frame.h"
-
-#define SCREEN_HEIGHT EPD_H
-#define SCREEN_WIDTH EPD_W
 
 /**
  * @brief Draw callback. Called once per band and plane with absolute screen coordinates; drawing outside the
@@ -24,7 +21,7 @@ typedef void (*graphics_draw_cb_t)(graphics_frame_buffer_t *fb, void *ctx);
 /**
  * @brief Renders a full screen: wake, black plane band by band, red plane band by band, refresh, sleep.
  *
- * Uses one DMA chunk of EPD_CHUNK_BYTES allocated for the duration of the call.
+ * Uses one DMA chunk of CFG_RENDER_CHUNK_BYTES allocated for the duration of the call.
  *
  * @return ESP_OK, ESP_ERR_NO_MEM, or the failing driver error
  */

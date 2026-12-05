@@ -209,7 +209,7 @@ void hub_render_next_image() {
     fseek(image_file, 0, SEEK_SET);
   }
 
-  uint8_t* chunk = heap_caps_malloc(EPD_CHUNK_BYTES, MALLOC_CAP_DMA);
+  uint8_t* chunk = heap_caps_malloc(CFG_RENDER_CHUNK_BYTES, MALLOC_CAP_DMA);
   if (!chunk) {
     ESP_LOGE(TAG, "No memory for the DMA chunk");
     fclose(image_file);
@@ -221,13 +221,13 @@ void hub_render_next_image() {
     ESP_LOGE(TAG, "Display wake failed");
   } else {
     ws42_driver_begin_bw();
-    err = epd_stream_bw_plane(chunk, EPD_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
+    err = epd_stream_bw_plane(chunk, CFG_RENDER_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
                               _file_read, image_file,
                               ws42_driver_stream_sink, NULL);
   }
   if (!err) {
     ws42_driver_begin_red();
-    err = epd_stream_fill(chunk, EPD_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
+    err = epd_stream_fill(chunk, CFG_RENDER_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
                           ws42_driver_stream_sink, NULL);
   }
   if (err) {
