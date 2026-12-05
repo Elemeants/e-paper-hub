@@ -24,7 +24,7 @@ but hub continues anyway.
 ## 3. Pixel formats
 - Frame buffer: 1 byte per pixel, values `GRAPHICS_COLOR_BLACK=0, WHITE=1, RED=2` (only 2 bits used) => 120000 B.
 - Panel (UC8176, panel setting 0x0F, B/W/R): two 1bpp planes, 15000 B each (`(400/8)*300`). Data (R,BW): 00 black, 01 white, 10/11 red.
-  So BW plane bit=1 means white; red plane bit=1 means red. No 2-bit grayscale is used (the panel is not a grayscale part).
+  So BW plane bit=1 means white. **Red polarity correction:** in the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and bit 0 means red; an all-zero red plane therefore gives an all-red screen. The refactor sends 0xFF (`EPD_RED_NONE`). Hardware verification needed: red polarity. No 2-bit grayscale is used (the panel is not a grayscale part).
 - SD image file: 1bpp 15000 B, MSB first, bit 1 = white. `draw_bitmap` inverts the byte and paints BLACK where the file bit is 0.
   Placed at y=21, so the last 21 rows of the 300-row file are clipped. Red plane is always all-zero for SD images.
 - Font: ST 11x16 (`font_16`), stored 2 bytes/row, 95 chars ~3 KB in flash (const). `test_image` (400x280, ~14 KB) is const flash and unused.
@@ -36,7 +36,7 @@ but hub continues anyway.
 | `__file_bitmap_buffer` | 15000 B | static, hub.c | forever | raw SD read, immediately expanded into frame buffer |
 | `renderer_buffer` | 15000 B | static, renderer.c | forever | reused for black plane then red plane; DRAM so DMA-capable |
 | `white_data[75000]` | 75000 B | **stack** in `ws42_driver_ops_clear_screen` | per update | main task stack is 3584 B => overflow; also 5x the 15000 B plane; length truncated to 9464 by uint16 and > 16384 SPI limit |
-| `partial_black/red_buffer` VLAs | `(w+7)/8*h` each | stack, `update_partial` | per call | uninitialized before `&=`/`|=`; up to 15000 B each on stack |
+| `partial_black/red_buffer` VLAs | `(w+7)/8*h` each | stack, `update_partial` | per call | real bugs: 2x15000 B on a 3584 B stack plus `uint16_t` length casts (not uninitialized data) |
 | `full_path[1024]` | 1024 B | static, hub.c | forever | |
 | `ImageNode` + path | ~8 + len B each | heap | until shown | |
 | Panel SPI bus DMA | `max_transfer_sz` 16384, DMA descriptors | IDF | forever | 15000 B plane fits in one transfer; 75000 does not |
@@ -55,14 +55,16 @@ Per image (`graphics_renderer_update`):
 4. Pack frame -> black plane (pixel & 0x01) into `renderer_buffer`; `0x10` then 15000 B over SPI.
 5. Pack frame -> red plane (pixel & 0x02); `0x13` then 15000 B.
 6. `0x12` DISPLAY REFRESH; sleep 200 ms; `wait_busy_ack`; sleep 2000 ms.
-`wait_busy_ack`: sends `0x71` GET_STATUS, sleeps 20 ms, loops until BUSY pin reads high, max 1 s total (full refresh ~4 s, so it times out), +20 ms.
+`wait_busy_ack`: sends `0x71` GET_STATUS, sleeps 20 ms, loops until BUSY pin reads high, max 1 s total (a 4.2" B/W/R full refresh takes about 15 s, not ~4 s, so it times out; timeout must be 20-30 s), +20 ms.
+Also missing from init: `0x06` BOOSTER_SOFT_START {0x17,0x17,0x17}. Reference sleep sequence: `0x50 {0xF7}`, `0x02`, wait busy, `0x07 {0xA5}`.
+Bug: `_ws42_driver_send_reset` sent 0x12, which is DISPLAY_REFRESH, not a soft reset.
 Never sent: `0x07` DEEP SLEEP (panel stays powered after refresh - bad for battery/image retention), `0x50` VCOM/data interval, LUT writes.
 Partial refresh (`0x90/0x91/0x92`) exists but is incomplete (width/height are uint8_t, 0x91/0x92 misused, `update_partial` does not call it).
 SPI per-byte commands use `spi_device_polling_transmit` (CPU busy-wait); 15000 B at 26 MHz takes ~5 ms.
 
 ## 6. Ranked memory-refactor proposals
 Constraint: ESP32 DevKit has no PSRAM; ~320 KB SRAM, static .bss limited, heap blocks fragment; DMA needs internal DRAM.
-1. **Stream SD -> panel in chunks, no frame buffer for image playback.** Read 512-2048 B (multiple of 8 rows*50 B) from the file into one small
+1. **Stream SD -> panel in chunks, no frame buffer for image playback.** Read a chunk (only needs to be a multiple of one 50 B row) from the file into one small
    `heap_caps_malloc(MALLOC_CAP_DMA)` chunk (e.g. 1000 B = 20 rows) and send straight after `0x10`; the file layout already equals the BW plane
    (bit1=white). Send zeros in chunks after `0x13` (red plane). Handle the 21-row offset by sending white (0xFF) rows first and skipping.
    Saves ~149 KB (151,024 -> ~1 KB), removes the 75 KB stack bomb. Risk: low-medium; frame/renderer text/shape drawing bypassed (keep it for UI).
@@ -87,3 +89,15 @@ Target end state: ~1-2 KB transient chunk for SD playback, optional 15-30 KB pac
 - `sleep_ms(x)` macro lacks parentheses around the argument (`vTaskDelay(__us__ / portTICK_PERIOD_MS)`), so expressions like `a+b` misbehave.
 - `graphics_frame_buffer_destroy` frees a static buffer if called; `_ensure_bounds` uses `>` not `>=`; Bresenham `err` logic is non-standard.
 - MAX17048 reads only the SOC high byte; `ESP_ERROR_CHECK` aborts on any I2C error.
+
+## 8. Refactor status (task/claude-refactor)
+Done: build fixed; `epd_stream` pure-C streaming (host-tested); SD images stream straight to the panel through one 1000 B DMA chunk;
+UI path uses packed 1bpp 20-row bands (`graphics_renderer_render(draw_cb, ctx)`); driver protocol is `init` (GPIO/SPI) + `wake` / `begin_bw` /
+`begin_red` / `refresh` / `sleep`; clear_screen, partial refresh, soft-reset bug, test_image and the 151 KB static buffers removed; image list is circular
+and never freed; MISO set to -1 (GPIO25 is BUSY); `sleep_ms`/`_KHZ`/`_MHZ` macros parenthesized.
+Measured `pio run` RAM: 166324 B (50.8%) before -> 15564 B (4.7%) after; flash 302105 -> 302685 B.
+Tests: `make -C test/host test` (must live outside `src/`, which is GLOBbed by CMake). No pio native env.
+
+### Hardware verification needed: red polarity
+Per the Waveshare epd4in2b V1 reference, 0xFF in plane 0x13 = no red. Not yet confirmed on this panel. If the output is red or ghosted, flip `EPD_RED_NONE` in `src/epd/epd_stream.h`.
+Also unverified on hardware: the 20 s-class refresh/wait timing, and that dropping the `0x02`/`0x10`-wait `clear_screen` leaves no ghosting.

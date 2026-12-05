@@ -7,7 +7,7 @@ battery % from a MAX17048 gauge. Roadmap: Wi-Fi image receive, dithering.
 
 ## Hardware
 - ESP32 DevKit (`esp32doit-devkit-v1`, 2 MB flash per sdkconfig, 160 MHz, **no PSRAM**).
-- Waveshare 4.2" 400x300 B/W/R panel, UC8176 controller, "old" API, SPI2_HOST (CLK19 MOSI23 CS22 DC27 RST26 BUSY25; MISO also set to 25 - conflict).
+- Waveshare 4.2" 400x300 B/W/R panel, UC8176 controller, "old" API, SPI2_HOST (CLK19 MOSI23 CS22 DC27 RST26 BUSY25; MISO unused: `spi_miso_pin = -1` in `src/main.c`, GPIO25 is BUSY only).
 - microSD over SPI3_HOST (CLK5 MOSI17 MISO16 CS18), FAT mounted at `/sdcard`.
 - MAX17048 on I2C0 (SDA14 SCL13, addr 0x36). Pins are all set in `src/main.c`.
 
@@ -15,35 +15,37 @@ battery % from a MAX17048 gauge. Roadmap: Wi-Fi image receive, dithering.
 - Build: `~/.platformio/penv/bin/pio run` (env `esp32doit-devkit-v1`; ~1-5 min, first run installs toolchain)
 - Flash: `pio run -t upload`   Monitor: `pio device monitor -b 115200`   Clean: `pio run -t clean`
 - `platformio.ini` runs `utils/git_rev.py` for `FIRMWARE_VERSION` (git describe --tags + sha + `-d` if dirty; "UNKNOWN" if no tag).
-- No unit tests (`test/` empty). CI: `.github/workflows/builds.yml` runs `pio run` on main.
+- Host tests (pure C, no ESP-IDF): `make -C test/host test` (gcc, `-Wall -Wextra -Werror`) covers `src/epd/epd_stream.c` and `src/screen/frame.c`. Host tests must live outside `src/` because `src/CMakeLists.txt` uses `GLOB_RECURSE` over `src/`. No pio native env. CI: `.github/workflows/builds.yml` runs `pio run` on main.
 
 ## Directory map
 - `src/main.c` pin config + `app_main` loop. `src/hub.{c,h}` orchestration, SD scan, image list, render step.
-- `src/screen/frame.{c,h}` 8-bit-per-pixel frame buffer + primitives. `src/screen/renderer.{c,h}` frame -> panel planes -> SPI.
-- `src/drivers/display|sdcard|battery/` hardware drivers. `src/fonts/` ST 11x16 font. `src/test_image.*` embedded sample (unused).
+- `src/epd/epd_stream.{c,h}` pure-C chunked plane streaming (callbacks, no ESP headers). `src/screen/frame.{c,h}` packed 1bpp band drawing primitives (ESP-free). `src/screen/renderer.{c,h}` UI path: `graphics_renderer_render(draw_cb, ctx)` draws 20-row bands into one DMA chunk and streams them.
+- `src/drivers/display|sdcard|battery/` hardware drivers. `src/fonts/` ST 11x16 font.
 - `src/utils/` `defs.h` (bit macros), `timing.h` (`sleep_ms`, `_KHZ`, `_MHZ`).
 - `notes/` hardware notes + `architecture-investigation.md` (memory analysis, refactor plan).
 - Root `CMakeLists.txt` + `src/CMakeLists.txt` (GLOBs all of `src/*.*`). `sdkconfig.*` are tracked.
 
 ## Architecture / data flow
-`app_main` -> `hub_initialize` (drivers: battery, display, SD; attach frame buffer; scan `/sdcard` for `*.bin`/`*.BIN`
-into a malloc'd linked list) -> loop `hub_render_next_image` + 10 s delay.
-Render: fopen file -> `__file_bitmap_buffer` (15000 B, 1bpp) -> `graphics_frame_buffer_draw_bitmap` (inverted, at y=21)
-expands per pixel into `__frame_buffer` (400*300 = 120000 B, 1 byte/pixel: 0=BLACK 1=WHITE 2=RED) ->
-`graphics_renderer_update` packs black plane (mask 0x01) and red plane (mask 0x02) into `renderer_buffer` (15000 B)
--> SPI: cmd 0x10 + plane, cmd 0x13 + plane, 0x12 refresh. Details: `notes/architecture-investigation.md`.
-Image format: 400x300, 1bpp, MSB first, 15000 B; bit 1 = white, bit 0 = black.
+`app_main` -> `hub_initialize` (drivers: battery, display GPIO+SPI only, SD; scan `/sdcard` for `*.bin`/`*.BIN` into a
+malloc'd linked list that is never freed) -> if screen and SD are OK, loop `hub_render_next_image` + 10 s delay
+(a static cursor walks the list and wraps to the head).
+Render (SD image): fopen "rb" -> `heap_caps_malloc(EPD_CHUNK_BYTES=1000, MALLOC_CAP_DMA)` -> `ws42_driver_wake()` (hard reset, 0x06 booster
+{17,17,17}, 0x04 + wait, 0x00 {0x0F}) -> `0x10` + `epd_stream_bw_plane` (21 rows of 0xFF, then the file in 1000 B chunks,
+short reads padded 0xFF; always exactly 15000 B) -> `0x13` + `epd_stream_fill(EPD_RED_NONE)` -> `0x12` refresh, wait up to 30 s
+(full B/W/R refresh takes about 15 s) -> sleep (`0x50 {0xF7}`, `0x02`, wait, `0x07 {0xA5}`) -> free chunk, fclose.
+The old `clear_screen` step is gone (it was useless: the following 0x10 write overwrites the panel RAM anyway).
+UI path: `graphics_renderer_render` runs the same protocol but fills each 20-row band via the draw callback (once per plane).
+Image format: 400x300, 1bpp, MSB first, 15000 B; bit 1 = white, bit 0 = black. Details: `notes/architecture-investigation.md`.
 
 ## Memory budget (ESP32, ~320 KB heap max, no PSRAM)
+Measured with `pio run`: RAM 166324 B (50.8%) before the refactor (build-fixed baseline) -> 15564 B (4.7%) after; flash 302105 -> 302685 B.
 | Buffer | Bytes | Where |
 |---|---|---|
-| `__frame_buffer` (hub.c) | 120000 | static .bss |
-| `__file_bitmap_buffer` (hub.c) | 15000 | static .bss |
-| `renderer_buffer` (renderer.c) | 15000 | static .bss |
-| `white_data` in `ws42_driver_ops_clear_screen` | 75000 | **stack** (main stack is 3584 B) |
-| `full_path` (hub.c) | 1024 | static |
-| SPI DMA bus limits | 16384 (panel), 4096 (SD) | DMA descriptors |
-Static total 151 KB: near/over ESP32 static DRAM limit; target is <= 30 KB for the whole render path.
+| DMA chunk (hub render / renderer) | 1000 | heap, allocated per render, freed after |
+| `full_path` (hub.c) | 280 | static |
+| Image list nodes | ~8 + path each | heap, kept for the program lifetime |
+| SPI DMA bus limits | 1000 (panel `max_transfer_sz`), 4096 (SD) | DMA descriptors |
+Removed: `__frame_buffer` 120000, `__file_bitmap_buffer` 15000, `renderer_buffer` 15000, 75000 B stack `white_data`.
 
 ## Conventions
 - C (gnu), 2-space indent, `snake_case`; public API `module_verb_noun` (`ws42_driver_*`, `graphics_frame_buffer_*`, `hub_*`); private helpers `_underscore_prefix`.
@@ -53,9 +55,9 @@ Static total 151 KB: near/over ESP32 static DRAM limit; target is <= 30 KB for t
 
 ## Gotchas
 - Repo is on `/mnt/f` (WSL): working tree files are often CRLF while HEAD is LF. Many files show as modified by line endings only. Normalize to LF (`sed -i 's/\r$//'`) before committing; do not add .gitattributes.
-- Build currently FAILS on the WIP baseline (see investigation notes): `ESP_LOGE/TAG` missing in the display driver, duplicate `ws42_partial_refresh_config_t` typedef in .c and .h, `bool` undeclared in renderer.h.
-- `clear_screen` puts 75000 B on a 3584 B stack and passes the length as `uint16_t` (truncates to 9464); SPI max transfer is 16384.
-- `wait_busy_ack` times out at 1 s but a tri-color refresh takes ~4 s.
-- `hub_render_next_image` frees each node after showing it: images play once, then "no image found" forever.
-- BUSY and MISO are both GPIO25. Git identity is not configured globally; use `git -c user.name=... -c user.email=...`.
+- **Hardware verification needed: red polarity.** In the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and a 0 bit means red, so an all-zero red plane gives an all-red screen. The code sends 0xFF (`EPD_RED_NONE`, the single switch in `src/epd/epd_stream.h`). Confirm on the real panel; if the screen shows all red/ghosting, flip `EPD_RED_NONE`.
+- A B/W/R full refresh takes about 15 s; busy timeouts must be 20-30 s (refresh uses 30 s, other waits 2 s).
+- `ws42_driver_send_data_buffer` rejects lengths over `EPD_CHUNK_BYTES` (bus `max_transfer_sz`); a stream chunk must be a multiple of one 50 B row.
+- `src/CMakeLists.txt` GLOBs everything under `src/`: never put host tests or `main()` files there.
+- Git identity is not configured globally; use `git -c user.name=... -c user.email=...`.
 - Never push or switch branches without being asked; work branch is `task/claude-refactor`.
