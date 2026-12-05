@@ -57,6 +57,7 @@ Removed: `__frame_buffer` 120000, `__file_bitmap_buffer` 15000, `renderer_buffer
 - Repo is on `/mnt/f` (WSL): working tree files are often CRLF while HEAD is LF. Many files show as modified by line endings only. Normalize to LF (`sed -i 's/\r$//'`) before committing; do not add .gitattributes.
 - **Hardware verification needed: red polarity.** In the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and a 0 bit means red, so an all-zero red plane gives an all-red screen. The code sends 0xFF (`EPD_RED_NONE`, the single switch in `src/epd/epd_stream.h`). Confirm on the real panel; if the screen shows all red/ghosting, flip `EPD_RED_NONE`.
 - A B/W/R full refresh takes about 15 s; busy timeouts must be 20-30 s (refresh uses 30 s, other waits 2 s).
+- **Hardware verification needed: BUSY pull-down.** The BUSY input (GPIO25) uses a pull-down (UC8176: low = busy, high = idle) so a disconnected panel reads busy and busy waits return `ESP_ERR_TIMEOUT` rather than passing. Confirm a real panel still drives BUSY high when idle (no external pull-down fighting it).
 - `ws42_driver_send_data_buffer` rejects lengths over `EPD_CHUNK_BYTES` (bus `max_transfer_sz`); a stream chunk must be a multiple of one 50 B row.
 - `src/CMakeLists.txt` GLOBs everything under `src/`: never put host tests or `main()` files there.
 - Git identity is not configured globally; use `git -c user.name=... -c user.email=...`.
