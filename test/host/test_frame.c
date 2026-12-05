@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "config/render_config.h"
 #include "screen/frame.h"
 
 #define B CFG_RENDER_BAND_ROWS /* band rows */

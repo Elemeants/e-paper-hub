@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "config/render_config.h"
 #include "epd/epd_stream.h"
 
 static int failures;

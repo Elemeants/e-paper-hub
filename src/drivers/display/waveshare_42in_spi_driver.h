@@ -201,7 +201,7 @@ void ws42_driver_send_data(uint8_t);
 /**
  * @brief Sends a data buffer to the display (DMA-capable memory).
  *
- * @return ESP_ERR_INVALID_SIZE if data_length exceeds the bus max transfer (EPD_CHUNK_BYTES)
+ * @return ESP_ERR_INVALID_SIZE if data_length exceeds the bus max transfer (CFG_RENDER_CHUNK_BYTES)
  */
 esp_err_t ws42_driver_send_data_buffer(const uint8_t* data, size_t data_length);
 

@@ -63,8 +63,8 @@ static inline uint16_t _row_bytes(const graphics_frame_buffer_t *fb) {
   return (uint16_t)((fb->width + 7) / 8);
 }
 
-// Red bit value that means "red present" (the opposite of EPD_RED_NONE).
-#define RED_PRESENT_BIT ((EPD_RED_NONE & 1) ? 0 : 1)
+// Red bit value that means "red present" (the opposite of CFG_DISPLAY_RED_NONE_BYTE).
+#define RED_PRESENT_BIT ((CFG_DISPLAY_RED_NONE_BYTE & 1) ? 0 : 1)
 
 static inline void _put_bit(uint8_t *plane, uint32_t idx, uint8_t mask, int bit) {
   if (bit) {
@@ -112,7 +112,7 @@ void graphics_frame_buffer_draw_pixel(graphics_frame_buffer_t *frame_buffer,
 void graphics_frame_buffer_draw_line(graphics_frame_buffer_t *frame_buffer,
                                      uint16_t x1, uint16_t y1, uint16_t x2,
                                      uint16_t y2, graphics_color_e color) {
-  if (!_ensure_bounds(x1, y1, x2, y2, frame_buffer->width, EPD_H)) {
+  if (!_ensure_bounds(x1, y1, x2, y2, frame_buffer->width, CFG_DISPLAY_H)) {
     return;  // Out of bounds
   }
 

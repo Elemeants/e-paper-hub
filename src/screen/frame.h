@@ -7,14 +7,14 @@
  * row `y_origin`, each row `(width + 7) / 8` bytes, MSB first. Drawing uses absolute screen coordinates and
  * is clipped to the band, so the same draw callback can be replayed for every band.
  *
- * `bw` follows the panel convention (bit 1 = white, 0 = black). `red` bit polarity is set by `EPD_RED_NONE`
+ * `bw` follows the panel convention (bit 1 = white, 0 = black). `red` bit polarity is set by `CFG_DISPLAY_RED_NONE_BYTE`
  * (0xFF: bit 1 = no red, bit 0 = red). Either pointer may be NULL, in which case that plane is not drawn.
  */
 #pragma once
 
 #include <stdint.h>
 
-#include "epd/epd_stream.h"
+#include "config/display_config.h"
 
 typedef struct {
   uint8_t *bw;
