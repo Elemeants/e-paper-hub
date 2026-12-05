@@ -9,14 +9,19 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "epd/epd_stream.h"
+#include "config/display_config.h"
 #include "utils/timing.h"
 
 #define WAIT_BUSY 1
 #define NOT_WAIT_BUSY 0
 #define NOTHING 0x00
-#define BUSY_TIMEOUT_MS 2000
-#define REFRESH_TIMEOUT_MS 30000
+
+/** UC8176 command payloads */
+
+#define UC8176_BOOSTER_SOFT_START_PHASE 0x17 /* same value for phases A, B and C */
+#define UC8176_PANEL_SETTING_BWR_LUT_OTP 0x0F
+#define UC8176_VCOM_DATA_INTERVAL_SLEEP 0xF7
+#define UC8176_DEEP_SLEEP_CHECK_CODE 0xA5
 
 /** Init sequence helpers */
 
@@ -30,9 +35,10 @@ typedef struct {
 
 static const ws42_driver_init_table_entry_t _ws42_driver_init_seq[] =
     {
-        {WS42_Driver_CMD_BOOSTER_SOFT_ST, 3, NOT_WAIT_BUSY, {0x17, 0x17, 0x17}},
+        {WS42_Driver_CMD_BOOSTER_SOFT_ST, 3, NOT_WAIT_BUSY, {UC8176_BOOSTER_SOFT_START_PHASE, UC8176_BOOSTER_SOFT_START_PHASE,
+                                             UC8176_BOOSTER_SOFT_START_PHASE}},
         {WS42_Driver_CMD_POWER_ON, 0, WAIT_BUSY, {NOTHING}},
-        {WS42_Driver_CMD_PANEL_SETTINGS, 1, NOT_WAIT_BUSY, {0x0F}},
+        {WS42_Driver_CMD_PANEL_SETTINGS, 1, NOT_WAIT_BUSY, {UC8176_PANEL_SETTING_BWR_LUT_OTP}},
 };
 
 /** Private variables */
@@ -49,7 +55,7 @@ static spi_bus_config_t ws42_driver_get_spi_bus_config(void) {
                              .sclk_io_num = driver_config.spi_clk_pin,
                              .quadwp_io_num = -1,
                              .quadhd_io_num = -1,
-                             .max_transfer_sz = EPD_CHUNK_BYTES};
+                             .max_transfer_sz = CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES};
   return buscfg;
 }
 
@@ -61,7 +67,7 @@ __handle_data_command_pre_transmision(spi_transaction_t* trans) {
 
 static spi_device_interface_config_t ws42_driver_get_spi_device_config(void) {
   spi_device_interface_config_t devcfg = {
-      .clock_speed_hz = SPI_MASTER_FREQ_26M,
+      .clock_speed_hz = CFG_DISPLAY_SPI_FREQ_HZ,
       .mode = 0,
       .spics_io_num = driver_config.spi_cs_pin,
       .queue_size = 12,
@@ -89,11 +95,12 @@ static void _ws42_driver_init_gpio(void) {
   pin.pin_bit_mask = _BIT(driver_config.gpio_dc_pin);
   gpio_config(&pin);
 
-  // BUSY pin - INPUT with pull-up to detect LOW signal
+  // BUSY pin - INPUT with pull-down: UC8176 BUSY is LOW = busy, HIGH = idle, so a
+  // disconnected panel reads busy and wait_busy_ack times out instead of passing.
   pin.intr_type = GPIO_INTR_DISABLE;
   pin.mode = GPIO_MODE_INPUT;
-  pin.pull_up_en = ENABLE;  // FIX: Add pull-up for proper BUSY detection
-  pin.pull_down_en = DISABLE;
+  pin.pull_up_en = DISABLE;
+  pin.pull_down_en = ENABLE;
   pin.pin_bit_mask = _BIT(driver_config.gpio_busy_pin);
   gpio_config(&pin);
 
@@ -112,7 +119,7 @@ static esp_err_t _ws42_driver_exec_init_table(void) {
     }
 
     if (entry.wait_busy) {
-      if (ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS) != ESP_OK) {
+      if (ws42_driver_wait_busy_ack(CFG_DISPLAY_BUSY_TIMEOUT_MS) != ESP_OK) {
         ESP_LOGE(TAG, "Busy timeout after cmd 0x%02X", entry.cmd);
         return ESP_ERR_TIMEOUT;
       }
@@ -199,23 +206,23 @@ void ws42_driver_begin_red(void) {
 esp_err_t ws42_driver_refresh(void) {
   ws42_driver_send_command(WS42_Driver_CMD_DISPLAY_REFRESH);
   sleep_ms(200);  // BUSY needs a moment to assert after 0x12
-  esp_err_t err = ws42_driver_wait_busy_ack(REFRESH_TIMEOUT_MS);
+  esp_err_t err = ws42_driver_wait_busy_ack(CFG_DISPLAY_REFRESH_TIMEOUT_MS);
   if (err != ESP_OK) {
-    ESP_LOGE(TAG, "Refresh did not finish in %d ms", REFRESH_TIMEOUT_MS);
+    ESP_LOGE(TAG, "Refresh did not finish in %d ms", CFG_DISPLAY_REFRESH_TIMEOUT_MS);
   }
   return err;
 }
 
 esp_err_t ws42_driver_sleep(void) {
   ws42_driver_send_command(WS42_Driver_CMD_VCOM_SET);
-  ws42_driver_send_data(0xF7);
+  ws42_driver_send_data(UC8176_VCOM_DATA_INTERVAL_SLEEP);
   ws42_driver_send_command(WS42_Driver_CMD_POWER_OFF);
-  esp_err_t err = ws42_driver_wait_busy_ack(BUSY_TIMEOUT_MS);
+  esp_err_t err = ws42_driver_wait_busy_ack(CFG_DISPLAY_BUSY_TIMEOUT_MS);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Busy timeout after power off, sleeping anyway");
   }
   ws42_driver_send_command(WS42_Driver_CMD_DEEP_SLEEP);
-  ws42_driver_send_data(0xA5);
+  ws42_driver_send_data(UC8176_DEEP_SLEEP_CHECK_CODE);
   return err;
 }
 
@@ -246,7 +253,7 @@ void ws42_driver_send_data(uint8_t data) {
 }
 
 esp_err_t ws42_driver_send_data_buffer(const uint8_t* data, size_t data_length) {
-  if (data_length > EPD_CHUNK_BYTES) {
+  if (data_length > CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES) {
     ESP_LOGE(TAG, "SPI buffer too large: %u", (unsigned)data_length);
     return ESP_ERR_INVALID_SIZE;
   }

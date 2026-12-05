@@ -10,11 +10,9 @@
 #include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
 
-#include "utils/timing.h"
-
 /** Private variables */
 
-static const char TAG[] = "sd_spi_driver";
+static const char* TAG = "sd_spi_driver";
 static sdcard_driver_config_t sdcard_config;
 static sdmmc_card_t *sdcard_card = NULL;
 
@@ -33,10 +31,6 @@ void sdcard_driver_log(const char* message) {
   #endif
 }
 
-/** Public variables */
-
-const char* SD_VFS_MOUNTING_POINT = "/sdcard";
-
 /** Private functions */
 
 static void _spi_bus_initialize() {
@@ -45,7 +39,7 @@ static void _spi_bus_initialize() {
                              .sclk_io_num = sdcard_config.clk_pin,
                              .quadwp_io_num = -1,
                              .quadhd_io_num = -1,
-                             .max_transfer_sz = 4096};
+                             .max_transfer_sz = (int)sdcard_config.max_transfer_sz};
   esp_err_t ret;
   ret = spi_bus_initialize(sdcard_config.host, &buscfg, SPI_DMA_CH_AUTO);
   ESP_ERROR_CHECK(ret);
@@ -54,7 +48,7 @@ static void _spi_bus_initialize() {
 static void _spi_device_initialize() {
   sdmmc_host_t host_config = SDSPI_HOST_DEFAULT();
   host_config.slot = (int)sdcard_config.host;
-  host_config.max_freq_khz = _MHZ(20) / _KHZ(1);
+  host_config.max_freq_khz = sdcard_config.freq_khz;
 
   sdspi_device_config_t sd_dev_config = SDSPI_DEVICE_CONFIG_DEFAULT();
   sd_dev_config.host_id = host_config.slot;
@@ -62,10 +56,10 @@ static void _spi_device_initialize() {
 
   esp_vfs_fat_sdmmc_mount_config_t mount_config = VFS_FAT_MOUNT_DEFAULT_CONFIG();
   mount_config.format_if_mount_failed = false;
-  mount_config.max_files = 5;
+  mount_config.max_files = sdcard_config.max_files;
   mount_config.allocation_unit_size = 0;
 
-  esp_err_t ret = esp_vfs_fat_sdspi_mount(SD_VFS_MOUNTING_POINT, &host_config, &sd_dev_config, &mount_config, &sdcard_card);
+  esp_err_t ret = esp_vfs_fat_sdspi_mount(sdcard_config.mount_point, &host_config, &sd_dev_config, &mount_config, &sdcard_card);
 
   if (ret != ESP_OK) {
     if (ret == ESP_FAIL) {

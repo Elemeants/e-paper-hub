@@ -8,6 +8,8 @@
  */
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
 #include <driver/gpio.h>
 #include <driver/spi_master.h>
 
@@ -23,9 +25,11 @@ typedef struct {
     gpio_num_t mosi_pin; /*!< Master Out Slave In pin for the SD card */
     gpio_num_t miso_pin; /*!< Master In Slave Out pin for the SD card */
     gpio_num_t cs_pin;   /*!< Chip select pin for the SD card */
+    uint32_t freq_khz;        /*!< SPI clock in kHz */
+    size_t max_transfer_sz;   /*!< SPI bus max transfer size in bytes */
+    int max_files;            /*!< Max simultaneously open files on the volume */
+    const char* mount_point;  /*!< VFS mount path (must outlive the driver) */
 } sdcard_driver_config_t;
-
-extern const char* SD_VFS_MOUNTING_POINT;
 
 /**
  * @brief Initializes the SD card driver with the specified configuration.

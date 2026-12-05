@@ -6,12 +6,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "config/render_config.h"
+#include "config/storage_config.h"
+#include "storage/image_name.h"
 #include "epd/epd_stream.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "utils/timing.h"
-
-#define HUB_IMAGE_Y_OFFSET 21
 
 /** Private variables */
 
@@ -90,14 +91,14 @@ void _driver_inits() {
 }
 
 void _configure_image_loop() {
-  static char full_path[280];
+  static char full_path[CFG_STORAGE_PATH_MAX];
 
   DIR* d;
   struct dirent* dir;
   struct stat st;
 
   // Once SD Card is loaded, open the sdcard directory to find images.
-  d = opendir(SD_VFS_MOUNTING_POINT);
+  d = opendir(CFG_STORAGE_MOUNT_POINT);
   if (!d) {
     return;
   }
@@ -111,7 +112,7 @@ void _configure_image_loop() {
 
     // Construct full path to check file type
     memset(full_path, 0x00, sizeof(full_path));
-    if (snprintf(full_path, sizeof(full_path), "%s/%s", SD_VFS_MOUNTING_POINT,
+    if (snprintf(full_path, sizeof(full_path), "%s/%s", CFG_STORAGE_MOUNT_POINT,
                  dir->d_name) >= (int)sizeof(full_path)) {
       ESP_LOGW(TAG, "Path too long, skipping %s", dir->d_name);
       continue;
@@ -120,10 +121,9 @@ void _configure_image_loop() {
     // If the path referes to a File continue.
     if (stat(full_path, &st) == 0 && S_ISREG(st.st_mode)) {
       ESP_LOGI(TAG, "File: %s", dir->d_name);
-      const char* dot = strrchr(dir->d_name, '.');
 
-      // If BIN files found, append them to the linked list of images.
-      if (dot && (!strcmp(dot, ".BIN") || !strcmp(dot, ".bin"))) {
+      // If image files found, append them to the linked list of images.
+      if (storage_is_image_name(dir->d_name)) {
         ESP_LOGI(TAG, " _append_image_path(%s)", dir->d_name);
         _append_image_path(full_path);
       }
@@ -167,8 +167,11 @@ bool hub_is_ready(void) {
          e_paper_hub_dev.status.sdcard_status == 0;
 }
 
-static size_t _file_read(void* ctx, uint8_t* dst, size_t n) {
-  return fread(dst, 1, n, (FILE*)ctx);
+static ssize_t _file_read(void* ctx, uint8_t* dst, size_t n) {
+  size_t got = fread(dst, 1, n, (FILE*)ctx);
+  // A short read is EOF (padded by the stream) unless the stream has an error.
+  if (got < n && ferror((FILE*)ctx)) return -1;
+  return (ssize_t)got;
 }
 
 void hub_render_next_image() {
@@ -193,20 +196,20 @@ void hub_render_next_image() {
   }
 
   // Image files are 15000 B (full 400x300 plane). Because the image is shifted
-  // down by HUB_IMAGE_Y_OFFSET rows, only EPD_PLANE_BYTES - 21*50 = 13950 B are
-  // read; the last 21 rows are clipped (same as the original y=21 behaviour).
+  // down by CFG_RENDER_IMAGE_Y_OFFSET rows, only CFG_RENDER_IMAGE_READ_BYTES (13950 B
+  // by default) are read; the last CFG_RENDER_IMAGE_Y_OFFSET rows are clipped.
   if (fseek(image_file, 0, SEEK_END) == 0) {
     const long size = ftell(image_file);
     if (size < 0) {
       ESP_LOGW(TAG, "Could not determine size of %s", image->path);
-    } else if (size != EPD_PLANE_BYTES) {
+    } else if (size != CFG_DISPLAY_PLANE_BYTES) {
       ESP_LOGW(TAG, "%s is %ld bytes, expected %d", image->path, size,
-               EPD_PLANE_BYTES);
+               CFG_DISPLAY_PLANE_BYTES);
     }
     fseek(image_file, 0, SEEK_SET);
   }
 
-  uint8_t* chunk = heap_caps_malloc(EPD_CHUNK_BYTES, MALLOC_CAP_DMA);
+  uint8_t* chunk = heap_caps_malloc(CFG_RENDER_CHUNK_BYTES, MALLOC_CAP_DMA);
   if (!chunk) {
     ESP_LOGE(TAG, "No memory for the DMA chunk");
     fclose(image_file);
@@ -218,17 +221,18 @@ void hub_render_next_image() {
     ESP_LOGE(TAG, "Display wake failed");
   } else {
     ws42_driver_begin_bw();
-    err = epd_stream_bw_plane(chunk, EPD_CHUNK_BYTES, HUB_IMAGE_Y_OFFSET,
+    err = epd_stream_bw_plane(chunk, CFG_RENDER_CHUNK_BYTES, CFG_RENDER_IMAGE_Y_OFFSET,
                               _file_read, image_file,
                               ws42_driver_stream_sink, NULL);
   }
   if (!err) {
     ws42_driver_begin_red();
-    err = epd_stream_fill(chunk, EPD_CHUNK_BYTES, EPD_PLANE_BYTES, EPD_RED_NONE,
+    err = epd_stream_fill(chunk, CFG_RENDER_CHUNK_BYTES, CFG_DISPLAY_PLANE_BYTES,
+                          CFG_DISPLAY_RED_NONE_BYTE,
                           ws42_driver_stream_sink, NULL);
   }
   if (err) {
-    ESP_LOGE(TAG, "Rendering failed, skipping refresh");
+    ESP_LOGE(TAG, "Rendering failed (display or SD read error), skipping refresh");
   } else {
     ws42_driver_refresh();
   }

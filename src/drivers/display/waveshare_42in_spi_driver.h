@@ -21,14 +21,16 @@
  *   .spi_mosi_pin = GPIO_NUM_23,
  *   .spi_clk_pin = GPIO_NUM_19,
  *   .spi_cs_pin = GPIO_NUM_22,
- *   .gpio_busy_pin = GPIO_NUM_21,
- *   .gpio_rst_pin = GPIO_NUM_18,
- *   .gpio_dc_pin = GPIO_NUM_5,
- *   .spi_bus = HSPI_HOST
+ *   .gpio_busy_pin = GPIO_NUM_25,
+ *   .gpio_rst_pin = GPIO_NUM_26,
+ *   .gpio_dc_pin = GPIO_NUM_27,
+ *   .spi_bus = SPI2_HOST
  * };
  *
  * ws42_driver_init(config);
  * ```
+ *
+ * Pin numbers live in src/config/board_pins.h; see src/main.c for the real initializer.
  *
  * Datasheet: https://www.waveshare.net/w/upload/8/88/UC8176.pdf
  */
@@ -171,10 +173,10 @@ void ws42_driver_hard_reset(void);
  */
 esp_err_t ws42_driver_wake(void);
 
-/** @brief Starts the black/white plane write (0x10). Follow with 15000 data bytes. */
+/** @brief Starts the black/white plane write (0x10). Follow with one full plane (CFG_DISPLAY_PLANE_BYTES). */
 void ws42_driver_begin_bw(void);
 
-/** @brief Starts the red plane write (0x13). Follow with 15000 data bytes. */
+/** @brief Starts the red plane write (0x13). Follow with one full plane (CFG_DISPLAY_PLANE_BYTES). */
 void ws42_driver_begin_red(void);
 
 /** @brief Full refresh (0x12) and wait for BUSY (up to 30 s; a B/W/R refresh takes ~15 s). */
@@ -200,7 +202,7 @@ void ws42_driver_send_data(uint8_t);
 /**
  * @brief Sends a data buffer to the display (DMA-capable memory).
  *
- * @return ESP_ERR_INVALID_SIZE if data_length exceeds the bus max transfer (EPD_CHUNK_BYTES)
+ * @return ESP_ERR_INVALID_SIZE if data_length exceeds the bus max transfer (CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES)
  */
 esp_err_t ws42_driver_send_data_buffer(const uint8_t* data, size_t data_length);
 
