@@ -4,7 +4,12 @@ CFLAGS := -std=gnu11 -Wall -Wextra -Werror -I../../src
 SRC := ../../src
 
 # Default `make test` also runs the override build and the negative static-assert checks.
-test: test-default test-overrides test-static-asserts
+# Sequential: test-overrides cleans the binaries, so these must never run in parallel (-j).
+.NOTPARALLEL:
+test:
+	$(MAKE) test-default
+	$(MAKE) test-overrides
+	$(MAKE) test-static-asserts
 
 test-default: test_epd_stream test_frame test_config test_image_name
 	./test_epd_stream
@@ -31,11 +36,14 @@ BAD_OVERRIDES := \
   -DCFG_RENDER_IMAGE_Y_OFFSET=300
 
 test-static-asserts:
+	@$(CC) $(CFLAGS) -o test_config_neg test_config.c || { echo "FAIL: baseline test_config.c must compile"; exit 1; }
 	@for o in $(BAD_OVERRIDES); do \
-	  if $(CC) $(CFLAGS) $$o -o test_config_neg test_config.c >/dev/null 2>&1; then \
-	    echo "FAIL: [$$o] compiled but must be rejected"; rm -f test_config_neg; exit 1; \
-	  else echo "ok: [$$o] rejected"; fi; \
-	done; rm -f test_config_neg
+	  out=$$($(CC) $(CFLAGS) $$o -o test_config_neg test_config.c 2>&1); rc=$$?; \
+	  if [ $$rc -eq 0 ]; then echo "FAIL: [$$o] compiled but must be rejected"; exit 1; \
+	  elif ! echo "$$out" | grep -qiE "static assertion failed|static_assert"; then echo "FAIL: [$$o] failed for the wrong reason:"; echo "$$out"; exit 1; \
+	  else echo "ok: [$$o] rejected by static assert"; fi; \
+	done
+	@$(RM) test_config_neg
 
 test_image_name: test_image_name.c $(SRC)/storage/image_name.c $(SRC)/storage/image_name.h $(wildcard $(SRC)/config/*.h)
 	$(CC) $(CFLAGS) -o $@ test_image_name.c $(SRC)/storage/image_name.c

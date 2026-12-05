@@ -21,6 +21,7 @@ int main(void) {
   CHECK(!storage_is_image_name("a"));
   CHECK(!storage_is_image_name("a.bi"));
   CHECK(!storage_is_image_name(""));
+  CHECK(!storage_is_image_name(NULL));
   CHECK(storage_is_image_name(".bin")); /* extension-only name matches (unchanged behaviour) */
   if (failures) {
     printf("%d failure(s)\n", failures);
