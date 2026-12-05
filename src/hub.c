@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include "config/render_config.h"
+#include "config/storage_config.h"
 #include "epd/epd_stream.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -89,14 +90,14 @@ void _driver_inits() {
 }
 
 void _configure_image_loop() {
-  static char full_path[280];
+  static char full_path[CFG_STORAGE_PATH_MAX];
 
   DIR* d;
   struct dirent* dir;
   struct stat st;
 
   // Once SD Card is loaded, open the sdcard directory to find images.
-  d = opendir(SD_VFS_MOUNTING_POINT);
+  d = opendir(CFG_STORAGE_MOUNT_POINT);
   if (!d) {
     return;
   }
@@ -110,7 +111,7 @@ void _configure_image_loop() {
 
     // Construct full path to check file type
     memset(full_path, 0x00, sizeof(full_path));
-    if (snprintf(full_path, sizeof(full_path), "%s/%s", SD_VFS_MOUNTING_POINT,
+    if (snprintf(full_path, sizeof(full_path), "%s/%s", CFG_STORAGE_MOUNT_POINT,
                  dir->d_name) >= (int)sizeof(full_path)) {
       ESP_LOGW(TAG, "Path too long, skipping %s", dir->d_name);
       continue;

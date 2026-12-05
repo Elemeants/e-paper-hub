@@ -12,15 +12,16 @@
 #include "drivers/battery/max17048_i2c_driver.h"
 #include "drivers/display/waveshare_42in_spi_driver.h"
 #include "drivers/sdcard/sd_spi_driver.h"
-#include "epd/epd_stream.h"
+#include "config/display_config.h"
+#include "config/storage_config.h"
 #include "utils/timing.h"
 #include "esp_log.h"
 #include "hub.h"
 
 static const e_paper_hub_peripherals_config_t global_device_configs = {
   .screen_config = {
-    .height = EPD_H,
-    .width = EPD_W,
+    .height = CFG_DISPLAY_H,
+    .width = CFG_DISPLAY_W,
     .spi_clk_pin = GPIO_NUM_19,
     .spi_mosi_pin = GPIO_NUM_23,
     .spi_miso_pin = -1,
@@ -36,6 +37,10 @@ static const e_paper_hub_peripherals_config_t global_device_configs = {
     .mosi_pin = GPIO_NUM_17,
     .miso_pin = GPIO_NUM_16,
     .cs_pin = GPIO_NUM_18,
+    .freq_khz = CFG_STORAGE_SPI_FREQ_KHZ,
+    .max_transfer_sz = CFG_STORAGE_SPI_MAX_TRANSFER_BYTES,
+    .max_files = CFG_STORAGE_MAX_OPEN_FILES,
+    .mount_point = CFG_STORAGE_MOUNT_POINT,
   },
   .battery_reader_config = {
     .sda_pin = GPIO_NUM_14,
