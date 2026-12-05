@@ -14,39 +14,42 @@
 #include "drivers/sdcard/sd_spi_driver.h"
 #include "config/app_config.h"
 #include "config/battery_config.h"
+#include "config/board_pins.h"
 #include "config/display_config.h"
 #include "config/storage_config.h"
 #include "utils/timing.h"
 #include "esp_log.h"
 #include "hub.h"
 
+static const char* TAG = "main";
+
 static const e_paper_hub_peripherals_config_t global_device_configs = {
   .screen_config = {
     .height = CFG_DISPLAY_H,
     .width = CFG_DISPLAY_W,
-    .spi_clk_pin = GPIO_NUM_19,
-    .spi_mosi_pin = GPIO_NUM_23,
-    .spi_miso_pin = -1,
-    .spi_cs_pin = GPIO_NUM_22,
-    .gpio_busy_pin = GPIO_NUM_25,
-    .gpio_rst_pin = GPIO_NUM_26,
-    .gpio_dc_pin = GPIO_NUM_27,
-    .spi_bus = SPI2_HOST,
+    .spi_clk_pin = (gpio_num_t)CFG_PIN_EPD_CLK,
+    .spi_mosi_pin = (gpio_num_t)CFG_PIN_EPD_MOSI,
+    .spi_miso_pin = (gpio_num_t)CFG_PIN_EPD_MISO,
+    .spi_cs_pin = (gpio_num_t)CFG_PIN_EPD_CS,
+    .gpio_busy_pin = (gpio_num_t)CFG_PIN_EPD_BUSY,
+    .gpio_rst_pin = (gpio_num_t)CFG_PIN_EPD_RST,
+    .gpio_dc_pin = (gpio_num_t)CFG_PIN_EPD_DC,
+    .spi_bus = CFG_BUS_EPD_HOST,
   },
   .sdcard_config = {
-    .host = SPI3_HOST,
-    .clk_pin = GPIO_NUM_5,
-    .mosi_pin = GPIO_NUM_17,
-    .miso_pin = GPIO_NUM_16,
-    .cs_pin = GPIO_NUM_18,
+    .host = CFG_BUS_SD_HOST,
+    .clk_pin = (gpio_num_t)CFG_PIN_SD_CLK,
+    .mosi_pin = (gpio_num_t)CFG_PIN_SD_MOSI,
+    .miso_pin = (gpio_num_t)CFG_PIN_SD_MISO,
+    .cs_pin = (gpio_num_t)CFG_PIN_SD_CS,
     .freq_khz = CFG_STORAGE_SPI_FREQ_KHZ,
     .max_transfer_sz = CFG_STORAGE_SPI_MAX_TRANSFER_BYTES,
     .max_files = CFG_STORAGE_MAX_OPEN_FILES,
     .mount_point = CFG_STORAGE_MOUNT_POINT,
   },
   .battery_reader_config = {
-    .sda_pin = GPIO_NUM_14,
-    .scl_pin = GPIO_NUM_13,
+    .sda_pin = (gpio_num_t)CFG_PIN_I2C_SDA,
+    .scl_pin = (gpio_num_t)CFG_PIN_I2C_SCL,
     .i2c_port = (i2c_port_t)CFG_BATTERY_I2C_PORT,
     .scl_speed_hz = CFG_BATTERY_I2C_FREQ_HZ,
     .enable_pullup = CFG_BATTERY_I2C_INTERNAL_PULLUP,
@@ -62,7 +65,7 @@ void app_main() {
   printf("Battery Percentage: %d%%\n", max17048_i2c_driver_get_batt_percent());
 
   if (!hub_is_ready()) {
-    ESP_LOGE("main", "Screen or SD card unavailable, not rendering");
+    ESP_LOGE(TAG, "Screen or SD card unavailable, not rendering");
     return;
   }
 

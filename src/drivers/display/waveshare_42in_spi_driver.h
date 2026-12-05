@@ -21,12 +21,13 @@
  *   .spi_mosi_pin = GPIO_NUM_23,
  *   .spi_clk_pin = GPIO_NUM_19,
  *   .spi_cs_pin = GPIO_NUM_22,
- *   .gpio_busy_pin = GPIO_NUM_21,
- *   .gpio_rst_pin = GPIO_NUM_18,
- *   .gpio_dc_pin = GPIO_NUM_5,
- *   .spi_bus = HSPI_HOST
+ *   .gpio_busy_pin = GPIO_NUM_25,
+ *   .gpio_rst_pin = GPIO_NUM_26,
+ *   .gpio_dc_pin = GPIO_NUM_27,
+ *   .spi_bus = SPI2_HOST
  * };
  *
+ * Pin numbers live in src/config/board_pins.h; see src/main.c for the real initializer.
  * ws42_driver_init(config);
  * ```
  *
