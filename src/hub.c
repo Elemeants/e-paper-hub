@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include "config/render_config.h"
@@ -123,7 +124,7 @@ void _configure_image_loop() {
       const char* dot = strrchr(dir->d_name, '.');
 
       // If BIN files found, append them to the linked list of images.
-      if (dot && (!strcmp(dot, ".BIN") || !strcmp(dot, ".bin"))) {
+      if (dot && strcasecmp(dot, CFG_STORAGE_IMAGE_EXT) == 0) {
         ESP_LOGI(TAG, " _append_image_path(%s)", dir->d_name);
         _append_image_path(full_path);
       }

@@ -12,6 +12,11 @@
 #define CFG_STORAGE_MOUNT_POINT "/sdcard"
 #endif
 
+/** Image file extension, matched case-insensitively (".bin", ".BIN", ".Bin", ...). */
+#ifndef CFG_STORAGE_IMAGE_EXT
+#define CFG_STORAGE_IMAGE_EXT ".bin"
+#endif
+
 /** Size of the buffer holding "<mount point>/<file name>" while scanning. */
 #ifndef CFG_STORAGE_PATH_MAX
 #define CFG_STORAGE_PATH_MAX 280
