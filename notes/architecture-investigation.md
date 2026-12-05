@@ -24,7 +24,7 @@ but hub continues anyway.
 ## 3. Pixel formats
 - Frame buffer: 1 byte per pixel, values `GRAPHICS_COLOR_BLACK=0, WHITE=1, RED=2` (only 2 bits used) => 120000 B.
 - Panel (UC8176, panel setting 0x0F, B/W/R): two 1bpp planes, 15000 B each (`(400/8)*300`). Data (R,BW): 00 black, 01 white, 10/11 red.
-  So BW plane bit=1 means white. **Red polarity correction:** in the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and bit 0 means red; an all-zero red plane therefore gives an all-red screen. The refactor sends 0xFF (`EPD_RED_NONE`). Hardware verification needed: red polarity. No 2-bit grayscale is used (the panel is not a grayscale part).
+  So BW plane bit=1 means white. **Red polarity correction:** in the Waveshare epd4in2b V1 (UC8176/IL0398) reference code, 0xFF in plane 0x13 means no red and bit 0 means red; an all-zero red plane therefore gives an all-red screen. The refactor sends 0xFF (`CFG_DISPLAY_RED_NONE_BYTE`). Hardware verification needed: red polarity. No 2-bit grayscale is used (the panel is not a grayscale part).
 - SD image file: 1bpp 15000 B, MSB first, bit 1 = white. `draw_bitmap` inverts the byte and paints BLACK where the file bit is 0.
   Placed at y=21, so the last 21 rows of the 300-row file are clipped. Red plane is always all-zero for SD images.
 - Font: ST 11x16 (`font_16`), stored 2 bytes/row, 95 chars ~3 KB in flash (const). `test_image` (400x280, ~14 KB) is const flash and unused.
@@ -99,5 +99,5 @@ Measured `pio run` RAM: 166324 B (50.8%) before -> 15564 B (4.7%) after; flash 3
 Tests: `make -C test/host test` (must live outside `src/`, which is GLOBbed by CMake). No pio native env.
 
 ### Hardware verification needed: red polarity
-Per the Waveshare epd4in2b V1 reference, 0xFF in plane 0x13 = no red. Not yet confirmed on this panel. If the output is red or ghosted, flip `EPD_RED_NONE` in `src/epd/epd_stream.h`.
+Per the Waveshare epd4in2b V1 reference, 0xFF in plane 0x13 = no red. Not yet confirmed on this panel. If the output is red or ghosted, flip `CFG_DISPLAY_RED_NONE_BYTE` in `src/config/display_config.h`.
 Also unverified on hardware: the 20 s-class refresh/wait timing, and that dropping the `0x02`/`0x10`-wait `clear_screen` leaves no ghosting.
