@@ -37,13 +37,25 @@ typedef struct {
   size_t len, pos;
 } src_t;
 
-static size_t read_fn(void* c, uint8_t* dst, size_t n) {
+static ssize_t read_fn(void* c, uint8_t* dst, size_t n) {
   src_t* s = c;
   size_t k = s->len - s->pos;
   if (k > n) k = n;
   memcpy(dst, s->data + s->pos, k);
   s->pos += k;
   return k;
+}
+
+/* Fails with -1 once `fail_at` bytes have been served. */
+typedef struct {
+  src_t src;
+  size_t fail_at;
+} errsrc_t;
+
+static ssize_t err_read_fn(void* c, uint8_t* dst, size_t n) {
+  errsrc_t* e = c;
+  if (e->src.pos >= e->fail_at) return -1;
+  return read_fn(&e->src, dst, n);
 }
 
 static uint8_t file[EPD_PLANE_BYTES];
@@ -125,6 +137,20 @@ int main(void) {
     sk.fail_after = 2;
     CHECK(epd_stream_fill(chunk, sizeof(chunk), EPD_PLANE_BYTES, 0, sink_fn, &sk) != 0);
     CHECK(sk.calls == 2);
+  }
+  /* read error mid-file aborts: nonzero, no sink calls after the error */
+  {
+    static sink_t sk;
+    uint8_t chunk[EPD_CHUNK_BYTES];
+    errsrc_t e = {{file, sizeof(file), 0}, 3000};
+    memset(&sk, 0, sizeof(sk));
+    sk.fail_after = -1;
+    CHECK(epd_stream_bw_plane(chunk, sizeof(chunk), 21, err_read_fn, &e,
+                              sink_fn, &sk) != 0);
+    /* 21 rows pad = 1050 B -> 2 sink calls, then 3 good chunks, error on 4th read */
+    CHECK(sk.len < EPD_PLANE_BYTES);
+    size_t calls = sk.calls;
+    CHECK(calls == 2 + 3);
   }
   if (failures) {
     printf("%d failure(s)\n", failures);
