@@ -12,6 +12,7 @@
 #include "drivers/battery/max17048_i2c_driver.h"
 #include "drivers/display/waveshare_42in_spi_driver.h"
 #include "drivers/sdcard/sd_spi_driver.h"
+#include "config/battery_config.h"
 #include "config/display_config.h"
 #include "config/storage_config.h"
 #include "utils/timing.h"
@@ -45,6 +46,11 @@ static const e_paper_hub_peripherals_config_t global_device_configs = {
   .battery_reader_config = {
     .sda_pin = GPIO_NUM_14,
     .scl_pin = GPIO_NUM_13,
+    .i2c_port = (i2c_port_t)CFG_BATTERY_I2C_PORT,
+    .scl_speed_hz = CFG_BATTERY_I2C_FREQ_HZ,
+    .enable_pullup = CFG_BATTERY_I2C_INTERNAL_PULLUP,
+    .probe_timeout_ms = CFG_BATTERY_PROBE_TIMEOUT_MS,
+    .xfer_timeout_ms = CFG_BATTERY_XFER_TIMEOUT_MS,
   }
 };
 

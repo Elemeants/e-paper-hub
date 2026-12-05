@@ -12,6 +12,8 @@
  */
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <driver/i2c_master.h>
 #include <soc/gpio_num.h>
 #include "utils/defs.h"
@@ -32,6 +34,12 @@ typedef struct {
    * @brief GPIO pin used for I2C clock (SCL)
    */
   gpio_num_t scl_pin;
+
+  i2c_port_t i2c_port;       /*!< I2C controller */
+  uint32_t scl_speed_hz;     /*!< I2C bus clock in Hz */
+  bool enable_pullup;        /*!< Enable the internal SDA/SCL pull-ups */
+  uint32_t probe_timeout_ms; /*!< Presence probe timeout at init */
+  uint32_t xfer_timeout_ms;  /*!< Register read timeout */
 } max17048_i2c_driver_config_t;
 
 /**
