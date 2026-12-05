@@ -9,7 +9,7 @@
  * - ImageNode: Linked list node for storing image file paths.
  * - e_paper_hub_peripherals_config_t: Configuration for screen, battery, and SD card peripherals.
  * - e_paper_hub_hardware_status_t: Status flags for hardware components.
- * - e_paper_hub_system_stats_t: Aggregated system state, including configs, status, image list, frame buffer, and battery level.
+ * - e_paper_hub_system_stats_t: Aggregated system state, including configs, status, image list, and battery level.
  *
  * Globals:
  * - e_paper_hub_dev: Global instance holding the current system state.
@@ -20,10 +20,11 @@
  */
 #pragma once
 
+#include <stdbool.h>
+
 #include "drivers/battery/max17048_i2c_driver.h"
 #include "drivers/display/waveshare_42in_spi_driver.h"
 #include "drivers/sdcard/sd_spi_driver.h"
-#include "screen/frame.h"
 
 /**
  * @brief Represents a node in a singly linked list of image file paths.
@@ -93,7 +94,7 @@ typedef struct {
  * @brief Structure holding system statistics and state for the e-paper hub.
  *
  * This structure encapsulates the configuration, hardware status, image list,
- * frame buffer, and battery level for the e-paper hub system.
+ * and battery level for the e-paper hub system.
  */
 typedef struct {
 
@@ -111,11 +112,6 @@ typedef struct {
    * @brief Pointer to the linked list of images managed by the hub.
    */
   ImageNode* images;
-
-  /**
-   * @brief Frame buffer used for graphics rendering.
-   */
-  graphics_frame_buffer_t frame_buffer;
 
   /**
    * @brief Current battery level as a percentage (0-100).
@@ -151,3 +147,8 @@ void hub_initialize(const e_paper_hub_peripherals_config_t settings);
  * managed by the e-paper hub.
  */
 void hub_render_next_image(void);
+
+/**
+ * @brief True when the screen and SD card initialised, i.e. the image loop may run.
+ */
+bool hub_is_ready(void);

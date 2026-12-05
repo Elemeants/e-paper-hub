@@ -17,7 +17,7 @@
  *   .height = 300,
  *
  *   // Define the GPIO pins used for SPI communication and control signals
- *   .spi_miso_pin = GPIO_NUM_25,
+ *   .spi_miso_pin = -1,  // not connected (GPIO25 is BUSY)
  *   .spi_mosi_pin = GPIO_NUM_23,
  *   .spi_clk_pin = GPIO_NUM_19,
  *   .spi_cs_pin = GPIO_NUM_22,
@@ -34,7 +34,9 @@
  */
 #pragma once
 
+#include <stddef.h>
 #include <driver/gpio.h>
+#include <esp_err.h>
 #include <driver/spi_master.h>
 #include "utils/defs.h"
 
@@ -145,36 +147,41 @@ typedef struct {
 } ws42_driver_config_t;
 
 /**
- * @brief Initializes the WS42 display driver with the specified configuration.
+ * @brief Initializes GPIO and the SPI bus/device only. The panel is not touched.
  *
- * This function sets up the SPI bus (See `WS42_Driver_getSPIBusConfig`, and `WS42_Driver_getSPIDeviceConfig`)
- * and configures the GPIO pins according to the provided `ws42_driver_config_t` structure.
+ * Call ws42_driver_wake() before each update.
  *
- * Then it performs a hardware reset of the display, waits for it to become ready, and starts the initialization
- * sequence.
- *
- * @return uint8_t Returns the initialization status
+ * @return ESP_OK, or ESP_FAIL if the SPI bus/device could not be set up
  */
 uint8_t ws42_driver_init(const ws42_driver_config_t);
 
 /**
- * @brief Waits for the display to become ready for the next command.
+ * @brief Waits until BUSY is high (idle), polling with GET_STATUS (0x71) every 100 ms.
  *
- * @note This function checks the busy pin of the display and waits until it is low.
+ * @param timeout_ms Maximum wait (2000 normally, 30000 for a refresh)
+ * @return ESP_OK, or ESP_ERR_TIMEOUT
  */
-void ws42_driver_wait_busy_ack(void);
+esp_err_t ws42_driver_wait_busy_ack(uint32_t timeout_ms);
 
-/**
- * @brief Performs a hardware reset of the display.
- * 
- * @note This function sets the `ws42_driver_config_t#gpio_rst_pin` to low for a short period.
- */
+/** @brief Hardware reset pulse (RST 1/200 ms, 0/10 ms, 1/200 ms). */
 void ws42_driver_hard_reset(void);
 
 /**
- * @brief Clears the display by filling it with white color.
+ * @brief Wakes the panel: hard reset, 0x06 booster {17,17,17}, 0x04 power on + wait, 0x00 panel setting {0x0F}.
  */
-void ws42_driver_ops_clear_screen(void);
+esp_err_t ws42_driver_wake(void);
+
+/** @brief Starts the black/white plane write (0x10). Follow with 15000 data bytes. */
+void ws42_driver_begin_bw(void);
+
+/** @brief Starts the red plane write (0x13). Follow with 15000 data bytes. */
+void ws42_driver_begin_red(void);
+
+/** @brief Full refresh (0x12) and wait for BUSY (up to 30 s; a B/W/R refresh takes ~15 s). */
+esp_err_t ws42_driver_refresh(void);
+
+/** @brief Powers the panel down: 0x50 {0xF7}, 0x02, wait, 0x07 {0xA5}. Needs wake() again afterwards. */
+esp_err_t ws42_driver_sleep(void);
 
 /**
  * @brief Sends a ws42_driver_cmd_e command to the display.
@@ -191,8 +198,11 @@ void ws42_driver_send_command(ws42_driver_cmd_e);
 void ws42_driver_send_data(uint8_t);
 
 /**
- * @brief Sends a data buffer to the display.
+ * @brief Sends a data buffer to the display (DMA-capable memory).
  *
- * @note This function sends a data buffer to the display using the SPI interface, and sets the DC pin to HIGH.
+ * @return ESP_ERR_INVALID_SIZE if data_length exceeds the bus max transfer (EPD_CHUNK_BYTES)
  */
-void ws42_driver_send_data_buffer(uint8_t* data, uint16_t data_length);
+esp_err_t ws42_driver_send_data_buffer(const uint8_t* data, size_t data_length);
+
+/** @brief `epd_sink_fn` adapter: forwards a chunk to ws42_driver_send_data_buffer (ctx unused). */
+int ws42_driver_stream_sink(void* ctx, const uint8_t* buf, size_t n);
