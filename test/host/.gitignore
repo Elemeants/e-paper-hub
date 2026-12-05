@@ -1,3 +1,5 @@
 test_epd_stream
 test_frame
 test_config
+test_image_name
+test_config_neg

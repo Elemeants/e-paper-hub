@@ -3,10 +3,42 @@ CC ?= gcc
 CFLAGS := -std=gnu11 -Wall -Wextra -Werror -I../../src
 SRC := ../../src
 
-test: test_epd_stream test_frame test_config
+# Default `make test` also runs the override build and the negative static-assert checks.
+test: test-default test-overrides test-static-asserts
+
+test-default: test_epd_stream test_frame test_config test_image_name
 	./test_epd_stream
 	./test_frame
 	./test_config
+	./test_image_name
+
+# Rebuild + run every test with an alternate (296x128) geometry.
+OVERRIDES := -DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592
+
+test-overrides:
+	$(MAKE) clean
+	$(MAKE) test-default CFLAGS="$(CFLAGS) $(OVERRIDES)"
+	$(MAKE) clean
+
+# Each invalid override must FAIL to compile test_config.c (static asserts).
+BAD_OVERRIDES := \
+  -DCFG_RENDER_CHUNK_BYTES=990 \
+  "-DCFG_RENDER_CHUNK_BYTES=1500 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=1000" \
+  -DCFG_DISPLAY_H=310 \
+  -DCFG_DISPLAY_RED_NONE_BYTE=0x42 \
+  -DCFG_DISPLAY_BW_WHITE_BYTE=0x42 \
+  -DCFG_DISPLAY_W=401 \
+  -DCFG_RENDER_IMAGE_Y_OFFSET=300
+
+test-static-asserts:
+	@for o in $(BAD_OVERRIDES); do \
+	  if $(CC) $(CFLAGS) $$o -o test_config_neg test_config.c >/dev/null 2>&1; then \
+	    echo "FAIL: [$$o] compiled but must be rejected"; rm -f test_config_neg; exit 1; \
+	  else echo "ok: [$$o] rejected"; fi; \
+	done; rm -f test_config_neg
+
+test_image_name: test_image_name.c $(SRC)/storage/image_name.c $(SRC)/storage/image_name.h $(wildcard $(SRC)/config/*.h)
+	$(CC) $(CFLAGS) -o $@ test_image_name.c $(SRC)/storage/image_name.c
 
 test_epd_stream: test_epd_stream.c $(SRC)/epd/epd_stream.c $(SRC)/epd/epd_stream.h
 	$(CC) $(CFLAGS) -o $@ test_epd_stream.c $(SRC)/epd/epd_stream.c
@@ -18,6 +50,6 @@ test_config: test_config.c $(wildcard $(SRC)/config/*.h)
 	$(CC) $(CFLAGS) -o $@ test_config.c
 
 clean:
-	rm -f test_epd_stream test_frame test_config
+	rm -f test_epd_stream test_frame test_config test_image_name test_config_neg
 
-.PHONY: test clean
+.PHONY: test test-default test-overrides test-static-asserts clean

@@ -15,7 +15,7 @@ overhead). This is an estimate, not yet measured.
 `app_main` (main.c) -> `hub_initialize(config)`: memset hub struct, copy config -> `_driver_inits` (MAX17048 init; display init:
 GPIO, SPI2 bus+device @26 MHz mode 0, hard reset, 0x04 power on, 0x00 panel setting 0x0F; SD init: SPI3 bus (max_transfer 4096),
 `esp_vfs_fat_sdspi_mount` @20 MHz, max_files 5) -> `_configure_frame_renderer` (clear frame buffer to WHITE, attach to renderer)
--> `_configure_image_loop` (opendir `/sdcard`, `*.bin`/`*.BIN` regular files -> malloc'd `ImageNode` list).
+-> `_configure_image_loop` (opendir `/sdcard`, regular files whose extension matches `CFG_STORAGE_IMAGE_EXT` case-insensitively (`strcasecmp`) -> malloc'd `ImageNode` list).
 Loop: `hub_render_next_image()` then `sleep_ms(10000)`. Each call fopen, `fread` 15000 B, clear, draw bitmap at (0,21), `graphics_renderer_update()`,
 then frees the node (list is consumed; after the last image the hub logs "no image found" forever - the "circular" fix does not work
 because `e_paper_hub_dev.images` becomes NULL). `main.c` also prints battery % once. If the SD/screen init fails, `_driver_inits` returns

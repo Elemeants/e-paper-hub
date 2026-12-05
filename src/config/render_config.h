@@ -29,6 +29,8 @@ _Static_assert(CFG_RENDER_CHUNK_BYTES >= CFG_DISPLAY_ROW_BYTES, "chunk >= one ro
 _Static_assert(CFG_RENDER_CHUNK_BYTES % CFG_DISPLAY_ROW_BYTES == 0, "chunk must be whole rows");
 _Static_assert(CFG_DISPLAY_PLANE_BYTES % CFG_RENDER_CHUNK_BYTES == 0,
                "chunk divides plane (renderer band loop)");
+/* Redundant while CFG_RENDER_BAND_ROWS is derived from the chunk size (implied by the plane assert);
+ * kept so it still fires if BAND_ROWS ever becomes independently overridable. */
 _Static_assert(CFG_DISPLAY_H % CFG_RENDER_BAND_ROWS == 0,
                "bands tile the panel (renderer loop overruns otherwise)");
 _Static_assert(CFG_RENDER_CHUNK_BYTES <= CFG_DISPLAY_SPI_MAX_TRANSFER_BYTES,

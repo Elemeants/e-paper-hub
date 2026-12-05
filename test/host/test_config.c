@@ -3,7 +3,7 @@
 
 #include "config/render_config.h"
 
-#if !defined(CFG_DISPLAY_W_OVERRIDDEN) && CFG_DISPLAY_W == 400 && CFG_DISPLAY_H == 300 && \
+#if CFG_DISPLAY_W == 400 && CFG_DISPLAY_H == 300 && \
     CFG_RENDER_CHUNK_BYTES == 1000 && CFG_RENDER_IMAGE_Y_OFFSET == 21
 _Static_assert(CFG_DISPLAY_ROW_BYTES == 50, "default row bytes");
 _Static_assert(CFG_DISPLAY_PLANE_BYTES == 15000, "default plane bytes");

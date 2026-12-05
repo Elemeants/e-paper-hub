@@ -4,11 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/stat.h>
 
 #include "config/render_config.h"
 #include "config/storage_config.h"
+#include "storage/image_name.h"
 #include "epd/epd_stream.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -121,10 +121,9 @@ void _configure_image_loop() {
     // If the path referes to a File continue.
     if (stat(full_path, &st) == 0 && S_ISREG(st.st_mode)) {
       ESP_LOGI(TAG, "File: %s", dir->d_name);
-      const char* dot = strrchr(dir->d_name, '.');
 
-      // If BIN files found, append them to the linked list of images.
-      if (dot && strcasecmp(dot, CFG_STORAGE_IMAGE_EXT) == 0) {
+      // If image files found, append them to the linked list of images.
+      if (storage_is_image_name(dir->d_name)) {
         ESP_LOGI(TAG, " _append_image_path(%s)", dir->d_name);
         _append_image_path(full_path);
       }

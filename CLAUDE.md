@@ -15,18 +15,18 @@ battery % from a MAX17048 gauge. Roadmap: Wi-Fi image receive, dithering.
 - Build: `~/.platformio/penv/bin/pio run` (env `esp32doit-devkit-v1`; ~1-5 min, first run installs toolchain)
 - Flash: `pio run -t upload`   Monitor: `pio device monitor -b 115200`   Clean: `pio run -t clean`
 - `platformio.ini` runs `utils/git_rev.py` for `FIRMWARE_VERSION` (git describe --tags + sha + `-d` if dirty; "UNKNOWN" if no tag).
-- Host tests (pure C, no ESP-IDF): `make -C test/host test` (gcc, `-Wall -Wextra -Werror`) covers `src/epd/epd_stream.c`, `src/screen/frame.c` and the config static asserts (`test_config.c`). To check an alternate geometry, pass overrides, e.g. `CFLAGS` with `-DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592` to gcc. Host tests must live outside `src/` because `src/CMakeLists.txt` uses `GLOB_RECURSE` over `src/`. No pio native env. CI: `.github/workflows/builds.yml` runs `pio run` on main.
+- Host tests (pure C, no ESP-IDF): `make -C test/host test` (gcc, `-Wall -Wextra -Werror`) covers `src/epd/epd_stream.c`, `src/screen/frame.c`, `src/storage/image_name.c` and the config static asserts (`test_config.c`). `make -C test/host test` also runs `test-overrides` (all tests rebuilt with a 296x128 geometry) and `test-static-asserts` (each invalid override must FAIL to compile). To check an alternate geometry, pass overrides, e.g. `CFLAGS` with `-DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592` to gcc. Host tests must live outside `src/` because `src/CMakeLists.txt` uses `GLOB_RECURSE` over `src/`. No pio native env. CI: `.github/workflows/builds.yml` runs `pio run` on main.
 
 ## Directory map
 - `src/config/` all build-time constants, one header per feature: `display_config.h`, `render_config.h`, `storage_config.h`, `battery_config.h`, `app_config.h` (ESP-free, `config.h` umbrella) and `board_pins.h` (GPIO numbers + SPI hosts, ESP-only: include from `main.c` only). `src/main.c` builds peripheral config structs from them + `app_main` loop. `src/hub.{c,h}` orchestration, SD scan, image list, render step.
-- `src/epd/epd_stream.{c,h}` pure-C chunked plane streaming (callbacks, no ESP headers). `src/screen/frame.{c,h}` packed 1bpp band drawing primitives (ESP-free). `src/screen/renderer.{c,h}` UI path: `graphics_renderer_render(draw_cb, ctx)` draws 20-row bands into one DMA chunk and streams them.
+- `src/storage/image_name.{c,h}` pure-C image name predicate. `src/epd/epd_stream.{c,h}` pure-C chunked plane streaming (callbacks, no ESP headers). `src/screen/frame.{c,h}` packed 1bpp band drawing primitives (ESP-free). `src/screen/renderer.{c,h}` UI path: `graphics_renderer_render(draw_cb, ctx)` draws 20-row bands into one DMA chunk and streams them.
 - `src/drivers/display|sdcard|battery/` hardware drivers. `src/fonts/` ST 11x16 font.
 - `src/utils/` `defs.h` (bit macros), `timing.h` (`sleep_ms`, `_KHZ`, `_MHZ`).
 - `notes/` hardware notes + `architecture-investigation.md` (memory analysis, refactor plan).
 - Root `CMakeLists.txt` + `src/CMakeLists.txt` (GLOBs all of `src/*.*`). `sdkconfig.*` are tracked.
 
 ## Architecture / data flow
-`app_main` -> `hub_initialize` (drivers: battery, display GPIO+SPI only, SD; scan `/sdcard` for `*.bin`/`*.BIN` into a
+`app_main` -> `hub_initialize` (drivers: battery, display GPIO+SPI only, SD; scan `/sdcard` for names whose last extension matches `CFG_STORAGE_IMAGE_EXT` (case-insensitive `strcasecmp`, `storage_is_image_name` in `src/storage/image_name.c`) into a
 malloc'd linked list that is never freed) -> if screen and SD are OK, loop `hub_render_next_image` + 10 s delay
 (a static cursor walks the list and wraps to the head).
 Render (SD image): fopen "rb" -> `heap_caps_malloc(CFG_RENDER_CHUNK_BYTES=1000, MALLOC_CAP_DMA)` -> `ws42_driver_wake()` (hard reset, 0x06 booster
