@@ -12,6 +12,7 @@
 #include "epd/epd_stream.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "status/device_status.h"
 #include "utils/timing.h"
 
 /** Private variables */
@@ -49,6 +50,7 @@ static void _append_image_path(const char* path) {
 
   strcpy(new_path_buffer, path);
   new_node->path = new_path_buffer;
+  new_node->index = ++e_paper_hub_dev.image_count;
 
   if (last_node) {
     last_node->next = new_node;
@@ -162,9 +164,23 @@ void hub_initialize(const e_paper_hub_peripherals_config_t settings) {
   ESP_LOGI(TAG, "initialization finished!");
 }
 
+uint16_t hub_get_image_count(void) {
+  return e_paper_hub_dev.image_count;
+}
+
 bool hub_is_ready(void) {
   return e_paper_hub_dev.status.screen_status == 0 &&
          e_paper_hub_dev.status.sdcard_status == 0;
+}
+
+/** Returns the file name of an image path without the storage mount point prefix. */
+static const char* _image_display_name(const char* path) {
+  const size_t prefix_len = strlen(CFG_STORAGE_MOUNT_POINT);
+  if (strncmp(path, CFG_STORAGE_MOUNT_POINT, prefix_len) == 0 &&
+      path[prefix_len] == '/') {
+    return path + prefix_len + 1;
+  }
+  return path;
 }
 
 static ssize_t _file_read(void* ctx, uint8_t* dst, size_t n) {
@@ -183,15 +199,20 @@ void hub_render_next_image() {
   }
   if (!cursor) {
     ESP_LOGE(TAG, "Critical error! no image found!");
+    device_status_set_render_state(DEVICE_RENDER_FAILED);
     return;
   }
   ImageNode* image = cursor;
   cursor = image->next;
 
+  device_status_set_image(image->index, e_paper_hub_dev.image_count,
+                          _image_display_name(image->path), DEVICE_RENDER_RENDERING);
+
   ESP_LOGI(TAG, "Reading file: %s", image->path);
   FILE* image_file = fopen(image->path, "rb");
   if (!image_file) {
     ESP_LOGE(TAG, "Image in %s not found", image->path);
+    device_status_set_render_state(DEVICE_RENDER_FAILED);
     return;
   }
 
@@ -213,6 +234,7 @@ void hub_render_next_image() {
   if (!chunk) {
     ESP_LOGE(TAG, "No memory for the DMA chunk");
     fclose(image_file);
+    device_status_set_render_state(DEVICE_RENDER_FAILED);
     return;
   }
 
@@ -234,9 +256,10 @@ void hub_render_next_image() {
   if (err) {
     ESP_LOGE(TAG, "Rendering failed (display or SD read error), skipping refresh");
   } else {
-    ws42_driver_refresh();
+    err = ws42_driver_refresh() != ESP_OK;
   }
   ws42_driver_sleep();
+  device_status_set_render_state(err ? DEVICE_RENDER_FAILED : DEVICE_RENDER_IDLE);
 
   free(chunk);
   fclose(image_file);

@@ -3,3 +3,5 @@ test_frame
 test_config
 test_image_name
 test_config_neg
+test_ble_payload
+test_device_status

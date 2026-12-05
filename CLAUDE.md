@@ -8,27 +8,29 @@ battery % from a MAX17048 gauge. Roadmap: Wi-Fi image receive, dithering.
 ## Hardware
 - ESP32 DevKit (`esp32doit-devkit-v1`, 2 MB flash per sdkconfig, 160 MHz, **no PSRAM**).
 - Waveshare 4.2" 400x300 B/W/R panel, UC8176 controller, "old" API, SPI2_HOST (CLK19 MOSI23 CS22 DC27 RST26 BUSY25; MISO unused: `CFG_PIN_EPD_MISO -1` in `src/config/board_pins.h`, GPIO25 is BUSY only).
+- BLE: ESP32 internal radio, NimBLE peripheral (no GPIOs).
 - microSD over SPI3_HOST (CLK5 MOSI17 MISO16 CS18), FAT mounted at `/sdcard`.
 - MAX17048 on I2C0 (SDA14 SCL13, addr 0x36). Pin numbers live in `src/config/board_pins.h`; `src/main.c` builds the config structs from them.
 
 ## Commands
+- `sdkconfig.defaults` holds the hand-written BLE/partition/CPU/FreeRTOS delta; it only applies if `sdkconfig.esp32doit-devkit-v1` lacks the option, so delete that file before regenerating (`rm sdkconfig.esp32doit-devkit-v1 && pio run`). `platformio.ini` sets `board_build.partitions = partitions_singleapp_large.csv` (1.5 MB app slot, flash stays 2 MB).
 - Build: `~/.platformio/penv/bin/pio run` (env `esp32doit-devkit-v1`; ~1-5 min, first run installs toolchain)
 - Flash: `pio run -t upload`   Monitor: `pio device monitor -b 115200`   Clean: `pio run -t clean`
 - `platformio.ini` runs `utils/git_rev.py` for `FIRMWARE_VERSION` (git describe --tags + sha + `-d` if dirty; "UNKNOWN" if no tag).
-- Host tests (pure C, no ESP-IDF): `make -C test/host test` (gcc, `-Wall -Wextra -Werror`) covers `src/epd/epd_stream.c`, `src/screen/frame.c`, `src/storage/image_name.c` and the config static asserts (`test_config.c`). `make -C test/host test` also runs `test-overrides` (all tests rebuilt with a 296x128 geometry) and `test-static-asserts` (each invalid override must FAIL to compile). To check an alternate geometry, pass overrides, e.g. `CFLAGS` with `-DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592` to gcc. Host tests must live outside `src/` because `src/CMakeLists.txt` uses `GLOB_RECURSE` over `src/`. No pio native env. CI: `.github/workflows/builds.yml` runs `pio run` on main.
+- Host tests (pure C, no ESP-IDF): `make -C test/host test` (gcc, `-Wall -Wextra -Werror`) covers `src/epd/epd_stream.c`, `src/screen/frame.c`, `src/storage/image_name.c` the config static asserts (`test_config.c`), `src/ble/ble_payload.c`, `src/utils/utf8.c` and `src/status/device_status.c` (FreeRTOS stubbed in `test/host/stubs/`). `make -C test/host test` also runs `test-overrides` (all tests rebuilt with a 296x128 geometry) and `test-static-asserts` (each invalid override must FAIL to compile). To check an alternate geometry, pass overrides, e.g. `CFLAGS` with `-DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592` to gcc. Host tests must live outside `src/` because `src/CMakeLists.txt` uses `GLOB_RECURSE` over `src/`. No pio native env. CI: `.github/workflows/builds.yml` runs `pio run` on main.
 
 ## Directory map
-- `src/config/` all build-time constants, one header per feature: `display_config.h`, `render_config.h`, `storage_config.h`, `battery_config.h`, `app_config.h` (ESP-free, `config.h` umbrella) and `board_pins.h` (GPIO numbers + SPI hosts, ESP-only: include from `main.c` only). `src/main.c` builds peripheral config structs from them + `app_main` loop. `src/hub.{c,h}` orchestration, SD scan, image list, render step.
+- `src/config/` all build-time constants, one header per feature: `display_config.h`, `render_config.h`, `storage_config.h`, `battery_config.h`, `app_config.h` (also the main loop slice and battery poll period), `ble_config.h` and `status_config.h` (BLE and status layer constants, `CFG_BLE_*` / `CFG_STATUS_*`) (ESP-free, `config.h` umbrella) and `board_pins.h` (GPIO numbers + SPI hosts, ESP-only: include from `main.c` only). `src/main.c` builds peripheral config structs from them + `app_main` loop. `src/hub.{c,h}` orchestration, SD scan, image list, render step.
 - `src/storage/image_name.{c,h}` pure-C image name predicate. `src/epd/epd_stream.{c,h}` pure-C chunked plane streaming (callbacks, no ESP headers). `src/screen/frame.{c,h}` packed 1bpp band drawing primitives (ESP-free). `src/screen/renderer.{c,h}` UI path: `graphics_renderer_render(draw_cb, ctx)` draws 20-row bands into one DMA chunk and streams them.
+- `src/ble/` BLE status feature: `ble_payload.{c,h}` (pure-C encoders, host-tested), `ble_service.{c,h}` (NimBLE: GATT, Just Works bonding, advertising, rate-limited notify). `src/status/` `device_status_types.h` (pure-C snapshot type) and `device_status.{c,h}` (mutex-guarded snapshot + change callback; no BLE dependency). `src/utils/utf8.{c,h}` pure-C UTF-8 prefix helper. Spec: `notes/ble-status-spec.md`.
 - `src/drivers/display|sdcard|battery/` hardware drivers. `src/fonts/` ST 11x16 font.
 - `src/utils/` `defs.h` (bit macros), `timing.h` (`sleep_ms`, `_KHZ`, `_MHZ`).
 - `notes/` hardware notes + `architecture-investigation.md` (memory analysis, refactor plan).
 - Root `CMakeLists.txt` + `src/CMakeLists.txt` (GLOBs all of `src/*.*`). `sdkconfig.*` are tracked.
 
 ## Architecture / data flow
-`app_main` -> `hub_initialize` (drivers: battery, display GPIO+SPI only, SD; scan `/sdcard` for names whose last extension matches `CFG_STORAGE_IMAGE_EXT` (case-insensitive `strcasecmp`, `storage_is_image_name` in `src/storage/image_name.c`) into a
-malloc'd linked list that is never freed) -> if screen and SD are OK, loop `hub_render_next_image` + 10 s delay
-(a static cursor walks the list and wraps to the head).
+`app_main` -> `device_status_init` -> `hub_initialize` (drivers: battery, display GPIO+SPI only, SD; scan `/sdcard` for names whose last extension matches `CFG_STORAGE_IMAGE_EXT` (case-insensitive `strcasecmp`, `storage_is_image_name` in `src/storage/image_name.c`) into a
+malloc'd linked list that is never freed) -> `device_status_set_hw` -> battery poll -> `ble_service_start` (failure is logged, never stops the loop) -> if screen and SD are OK, loop `hub_render_next_image` + battery poll + `CFG_APP_IMAGE_PERIOD_MS` delay in `CFG_APP_MAIN_SLICE_MS` slices (a static cursor walks the list and wraps to the head); otherwise a poll-only loop keeps BLE diagnosable. The battery is polled only from the main task (`max17048_i2c_driver_read_percent`, non-aborting) every `CFG_APP_BATT_POLL_PERIOD_MS` and after each render; BLE reads only the `device_status` snapshot. `hub_render_next_image` publishes image index/count/name/state atomically via `device_status_set_image`.
 Render (SD image): fopen "rb" -> `heap_caps_malloc(CFG_RENDER_CHUNK_BYTES=1000, MALLOC_CAP_DMA)` -> `ws42_driver_wake()` (hard reset, 0x06 booster
 {17,17,17}, 0x04 + wait, 0x00 {0x0F}) -> `0x10` + `epd_stream_bw_plane` (21 rows of 0xFF, then the file in 1000 B chunks,
 short reads/EOF padded 0xFF; always exactly 15000 B; `epd_read_fn` returns `ssize_t`, negative = read error (hub checks `ferror()`) which aborts the stream, skips 0x13 and the refresh, but still sleeps the panel) -> `0x13` + `epd_stream_fill(CFG_DISPLAY_RED_NONE_BYTE)` -> `0x12` refresh, wait up to 30 s
@@ -45,6 +47,7 @@ Measured with `pio run`: RAM 166324 B (50.8%) before the refactor (build-fixed b
 | `full_path` (hub.c, `CFG_STORAGE_PATH_MAX`) | 280 | static |
 | Image list nodes | ~8 + path each | heap, kept for the program lifetime |
 | SPI DMA bus limits | 1000 (panel `max_transfer_sz`), 4096 (SD) | DMA descriptors |
+BLE (NimBLE, measured with `pio run`): RAM 15564 B (4.7%) -> 29140 B (8.9%); flash 303161 B -> 650781 B (42.4% of the 1.5 MB `single_app_large` slot). Runtime heap use is logged at boot and after encryption (`ble: heap ...`); measure on hardware.
 Removed: `__frame_buffer` 120000, `__file_bitmap_buffer` 15000, `renderer_buffer` 15000, 75000 B stack `white_data`.
 
 ## Conventions

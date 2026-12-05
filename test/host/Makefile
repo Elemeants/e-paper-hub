@@ -11,11 +11,13 @@ test:
 	$(MAKE) test-overrides
 	$(MAKE) test-static-asserts
 
-test-default: test_epd_stream test_frame test_config test_image_name
+test-default: test_epd_stream test_frame test_config test_image_name test_ble_payload test_device_status
 	./test_epd_stream
 	./test_frame
 	./test_config
 	./test_image_name
+	./test_ble_payload
+	./test_device_status
 
 # Rebuild + run every test with an alternate (296x128) geometry.
 OVERRIDES := -DCFG_DISPLAY_W=296 -DCFG_DISPLAY_H=128 -DCFG_RENDER_CHUNK_BYTES=592 -DCFG_DISPLAY_SPI_MAX_TRANSFER_BYTES=592
@@ -57,7 +59,13 @@ test_frame: test_frame.c $(SRC)/screen/frame.c $(SRC)/screen/frame.h $(SRC)/font
 test_config: test_config.c $(wildcard $(SRC)/config/*.h)
 	$(CC) $(CFLAGS) -o $@ test_config.c
 
+test_ble_payload: test_ble_payload.c $(SRC)/ble/ble_payload.c $(SRC)/ble/ble_payload.h $(wildcard $(SRC)/config/*.h) $(SRC)/status/device_status_types.h $(SRC)/utils/utf8.c $(SRC)/utils/utf8.h
+	$(CC) $(CFLAGS) -o $@ test_ble_payload.c $(SRC)/ble/ble_payload.c $(SRC)/utils/utf8.c
+
+test_device_status: test_device_status.c $(SRC)/status/device_status.c $(SRC)/status/device_status.h $(wildcard $(SRC)/config/*.h) $(SRC)/utils/utf8.c stubs/freertos/semphr.h
+	$(CC) $(CFLAGS) -Istubs -o $@ test_device_status.c $(SRC)/status/device_status.c $(SRC)/utils/utf8.c
+
 clean:
-	rm -f test_epd_stream test_frame test_config test_image_name test_config_neg
+	rm -f test_epd_stream test_frame test_config test_image_name test_config_neg test_ble_payload test_device_status
 
 .PHONY: test test-default test-overrides test-static-asserts clean

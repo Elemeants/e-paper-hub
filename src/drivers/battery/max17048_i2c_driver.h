@@ -82,3 +82,11 @@ uint8_t max17048_i2c_driver_init(max17048_i2c_driver_config_t user_config);
  * @return uint8_t Returns the battery percentage as a value between 0 and 100.
  */
 uint8_t max17048_i2c_driver_get_batt_percent(void);
+
+/**
+ * @brief Non-aborting battery percentage read (no ESP_ERROR_CHECK).
+ *
+ * @param out Receives the battery percentage (0-100) on success, untouched on failure.
+ * @return ESP_OK on success, ESP_FAIL if the gauge is missing or the I2C transfer failed.
+ */
+uint8_t max17048_i2c_driver_read_percent(uint8_t* out);

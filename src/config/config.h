@@ -9,6 +9,8 @@
 
 #include "config/app_config.h"
 #include "config/battery_config.h"
+#include "config/ble_config.h"
 #include "config/display_config.h"
 #include "config/render_config.h"
+#include "config/status_config.h"
 #include "config/storage_config.h"

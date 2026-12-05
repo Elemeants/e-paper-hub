@@ -50,18 +50,23 @@ uint8_t max17048_i2c_driver_init(max17048_i2c_driver_config_t dev_config) {
   return ESP_OK;
 }
 
-uint8_t max17048_i2c_driver_get_batt_percent(void) {
-  esp_err_t err;
+uint8_t max17048_i2c_driver_read_percent(uint8_t* out) {
   uint8_t raw_percent = 0;
   uint8_t cmd = MAX17048_REG_SOC;
 
-  if (init_status == 0) {
-    printf("MAX17048 not initialized, cannot get battery percentage.\n");
-    return 0;
+  if (!out) {
+    return ESP_FAIL;
   }
 
-  err = i2c_master_transmit_receive(dev_handler, &cmd, 1, &raw_percent, 1, (int)xfer_timeout_ms);
-  ESP_ERROR_CHECK(err);
+  if (init_status == 0) {
+    printf("MAX17048 not initialized, cannot get battery percentage.\n");
+    return ESP_FAIL;
+  }
+
+  if (i2c_master_transmit_receive(dev_handler, &cmd, 1, &raw_percent, 1,
+                                  (int)xfer_timeout_ms) != ESP_OK) {
+    return ESP_FAIL;
+  }
 
   /**
    * From the datasheet raw_percent will be in the dimension of `1%/256` which means
@@ -71,6 +76,14 @@ uint8_t max17048_i2c_driver_get_batt_percent(void) {
    *
    * First we will need to multiply by 100, and then divide by 256.
    */
-  uint8_t bat_percent = ((uint16_t)raw_percent * 100) / 256;
+  *out = ((uint16_t)raw_percent * 100) / 256;
+  return ESP_OK;
+}
+
+uint8_t max17048_i2c_driver_get_batt_percent(void) {
+  uint8_t bat_percent = 0;
+  if (max17048_i2c_driver_read_percent(&bat_percent) != ESP_OK) {
+    return 0;
+  }
   return bat_percent;
 }
